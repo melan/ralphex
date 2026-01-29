@@ -22,13 +22,13 @@ func TestValuesLoader_Load_EmbeddedOnly(t *testing.T) {
 	// all values should come from embedded defaults
 	assert.Equal(t, "claude", values.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
-	assert.True(t, values.CodexEnabled)
-	assert.True(t, values.CodexEnabledSet)
-	assert.Equal(t, "codex", values.CodexCommand)
-	assert.Equal(t, "gpt-5.2-codex", values.CodexModel)
-	assert.Equal(t, "xhigh", values.CodexReasoningEffort)
-	assert.Equal(t, 3600000, values.CodexTimeoutMs)
-	assert.Equal(t, "read-only", values.CodexSandbox)
+	assert.True(t, values.SecondOpinionEnabled)
+	assert.True(t, values.SecondOpinionEnabledSet)
+	assert.Equal(t, "codex", values.SecondOpinionCommand)
+	assert.Equal(t, "gpt-5.2-codex", values.SecondOpinionModel)
+	assert.Equal(t, "xhigh", values.SecondOpinionReasoningEffort)
+	assert.Equal(t, 3600000, values.SecondOpinionTimeoutMs)
+	assert.Equal(t, "read-only", values.SecondOpinionSandbox)
 	assert.Equal(t, 2000, values.IterationDelayMs)
 	assert.Equal(t, 1, values.TaskRetryCount)
 	assert.True(t, values.TaskRetryCountSet)
@@ -56,9 +56,9 @@ iteration_delay_ms = 5000
 	assert.Equal(t, 5000, values.IterationDelayMs)
 
 	// values from embedded (not set in global)
-	assert.True(t, values.CodexEnabled)
-	assert.Equal(t, "codex", values.CodexCommand)
-	assert.Equal(t, "gpt-5.2-codex", values.CodexModel)
+	assert.True(t, values.SecondOpinionEnabled)
+	assert.Equal(t, "codex", values.SecondOpinionCommand)
+	assert.Equal(t, "gpt-5.2-codex", values.SecondOpinionModel)
 	assert.Equal(t, "docs/plans", values.PlansDir)
 }
 
@@ -112,7 +112,7 @@ func TestValuesLoader_Load_PartialConfigs(t *testing.T) {
 	// missing values filled from embedded defaults
 	assert.Equal(t, "claude", values.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
-	assert.Equal(t, "codex", values.CodexCommand)
+	assert.Equal(t, "codex", values.SecondOpinionCommand)
 	assert.Equal(t, 2000, values.IterationDelayMs)
 }
 
@@ -123,10 +123,10 @@ func TestValuesLoader_Load_InvalidConfig(t *testing.T) {
 		errPart string
 	}{
 		{name: "invalid iteration_delay_ms", config: "iteration_delay_ms = not_a_number", errPart: "iteration_delay_ms"},
-		{name: "invalid codex_timeout_ms", config: "codex_timeout_ms = abc", errPart: "codex_timeout_ms"},
-		{name: "invalid codex_enabled", config: "codex_enabled = maybe", errPart: "codex_enabled"},
+		{name: "invalid second_opinion_timeout_ms", config: "second_opinion_timeout_ms = abc", errPart: "second_opinion_timeout_ms"},
+		{name: "invalid second_opinion_enabled", config: "second_opinion_enabled = maybe", errPart: "second_opinion_enabled"},
 		{name: "negative task_retry_count", config: "task_retry_count = -1", errPart: "task_retry_count"},
-		{name: "negative codex_timeout_ms", config: "codex_timeout_ms = -100", errPart: "codex_timeout_ms"},
+		{name: "negative second_opinion_timeout_ms", config: "second_opinion_timeout_ms = -100", errPart: "second_opinion_timeout_ms"},
 		{name: "negative iteration_delay_ms", config: "iteration_delay_ms = -50", errPart: "iteration_delay_ms"},
 	}
 
@@ -151,14 +151,14 @@ func TestValuesLoader_Load_NonExistentFile(t *testing.T) {
 
 	// should fall back to embedded defaults
 	assert.Equal(t, "claude", values.ClaudeCommand)
-	assert.True(t, values.CodexEnabled)
+	assert.True(t, values.SecondOpinionEnabled)
 }
 
-func TestValuesLoader_Load_ExplicitFalseCodexEnabled(t *testing.T) {
+func TestValuesLoader_Load_ExplicitFalseSecondOpinionEnabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
-	configContent := `codex_enabled = false`
+	configContent := `second_opinion_enabled = false`
 	require.NoError(t, os.WriteFile(configPath, []byte(configContent), 0o600))
 
 	loader := newValuesLoader(defaultsFS)
@@ -166,8 +166,8 @@ func TestValuesLoader_Load_ExplicitFalseCodexEnabled(t *testing.T) {
 	require.NoError(t, err)
 
 	// explicit false should be preserved (not overwritten by embedded default true)
-	assert.False(t, values.CodexEnabled)
-	assert.True(t, values.CodexEnabledSet)
+	assert.False(t, values.SecondOpinionEnabled)
+	assert.True(t, values.SecondOpinionEnabledSet)
 }
 
 func TestValuesLoader_Load_ExplicitZeroTaskRetryCount(t *testing.T) {
@@ -186,11 +186,11 @@ func TestValuesLoader_Load_ExplicitZeroTaskRetryCount(t *testing.T) {
 	assert.True(t, values.TaskRetryCountSet)
 }
 
-func TestValuesLoader_Load_ExplicitZeroCodexTimeoutMs(t *testing.T) {
+func TestValuesLoader_Load_ExplicitZeroSecondOpinionTimeoutMs(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
-	configContent := `codex_timeout_ms = 0`
+	configContent := `second_opinion_timeout_ms = 0`
 	require.NoError(t, os.WriteFile(configPath, []byte(configContent), 0o600))
 
 	loader := newValuesLoader(defaultsFS)
@@ -198,8 +198,8 @@ func TestValuesLoader_Load_ExplicitZeroCodexTimeoutMs(t *testing.T) {
 	require.NoError(t, err)
 
 	// explicit zero should be preserved (not overwritten by embedded default)
-	assert.Equal(t, 0, values.CodexTimeoutMs)
-	assert.True(t, values.CodexTimeoutMsSet)
+	assert.Equal(t, 0, values.SecondOpinionTimeoutMs)
+	assert.True(t, values.SecondOpinionTimeoutMsSet)
 }
 
 func TestValuesLoader_Load_ExplicitZeroIterationDelayMs(t *testing.T) {
@@ -218,20 +218,20 @@ func TestValuesLoader_Load_ExplicitZeroIterationDelayMs(t *testing.T) {
 	assert.True(t, values.IterationDelayMsSet)
 }
 
-func TestValuesLoader_Load_LocalOverridesCodexEnabled(t *testing.T) {
+func TestValuesLoader_Load_LocalOverridesSecondOpinionEnabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	globalConfig := filepath.Join(tmpDir, "global")
 	localConfig := filepath.Join(tmpDir, "local")
 
-	require.NoError(t, os.WriteFile(globalConfig, []byte(`codex_enabled = true`), 0o600))
-	require.NoError(t, os.WriteFile(localConfig, []byte(`codex_enabled = false`), 0o600))
+	require.NoError(t, os.WriteFile(globalConfig, []byte(`second_opinion_enabled = true`), 0o600))
+	require.NoError(t, os.WriteFile(localConfig, []byte(`second_opinion_enabled = false`), 0o600))
 
 	loader := newValuesLoader(defaultsFS)
 	values, err := loader.Load(localConfig, globalConfig)
 	require.NoError(t, err)
 
-	assert.False(t, values.CodexEnabled)
-	assert.True(t, values.CodexEnabledSet)
+	assert.False(t, values.SecondOpinionEnabled)
+	assert.True(t, values.SecondOpinionEnabledSet)
 }
 
 func TestValuesLoader_Load_LocalOverridesTaskRetryCount(t *testing.T) {
@@ -257,12 +257,12 @@ func TestValuesLoader_Load_AllValuesFromUserConfig(t *testing.T) {
 	configContent := `
 claude_command = /custom/claude
 claude_args = --custom
-codex_enabled = false
-codex_command = /custom/codex
-codex_model = custom-model
-codex_reasoning_effort = low
-codex_timeout_ms = 1000
-codex_sandbox = none
+second_opinion_enabled = false
+second_opinion_command = /custom/second-opinion
+second_opinion_model = custom-model
+second_opinion_reasoning_effort = low
+second_opinion_timeout_ms = 1000
+second_opinion_sandbox = none
 iteration_delay_ms = 500
 task_retry_count = 5
 plans_dir = my/plans
@@ -275,13 +275,13 @@ plans_dir = my/plans
 
 	assert.Equal(t, "/custom/claude", values.ClaudeCommand)
 	assert.Equal(t, "--custom", values.ClaudeArgs)
-	assert.False(t, values.CodexEnabled)
-	assert.True(t, values.CodexEnabledSet)
-	assert.Equal(t, "/custom/codex", values.CodexCommand)
-	assert.Equal(t, "custom-model", values.CodexModel)
-	assert.Equal(t, "low", values.CodexReasoningEffort)
-	assert.Equal(t, 1000, values.CodexTimeoutMs)
-	assert.Equal(t, "none", values.CodexSandbox)
+	assert.False(t, values.SecondOpinionEnabled)
+	assert.True(t, values.SecondOpinionEnabledSet)
+	assert.Equal(t, "/custom/second-opinion", values.SecondOpinionCommand)
+	assert.Equal(t, "custom-model", values.SecondOpinionModel)
+	assert.Equal(t, "low", values.SecondOpinionReasoningEffort)
+	assert.Equal(t, 1000, values.SecondOpinionTimeoutMs)
+	assert.Equal(t, "none", values.SecondOpinionSandbox)
 	assert.Equal(t, 500, values.IterationDelayMs)
 	assert.Equal(t, 5, values.TaskRetryCount)
 	assert.True(t, values.TaskRetryCountSet)
@@ -321,58 +321,58 @@ func TestValues_mergeFrom(t *testing.T) {
 
 	t.Run("set flags control bool and int merging", func(t *testing.T) {
 		dst := Values{
-			CodexEnabled:        true,
-			CodexEnabledSet:     true,
-			CodexTimeoutMs:      3600000,
-			CodexTimeoutMsSet:   true,
-			IterationDelayMs:    2000,
-			IterationDelayMsSet: true,
-			TaskRetryCount:      5,
-			TaskRetryCountSet:   true,
+			SecondOpinionEnabled:      true,
+			SecondOpinionEnabledSet:   true,
+			SecondOpinionTimeoutMs:    3600000,
+			SecondOpinionTimeoutMsSet: true,
+			IterationDelayMs:          2000,
+			IterationDelayMsSet:       true,
+			TaskRetryCount:            5,
+			TaskRetryCountSet:         true,
 		}
 		src := Values{
-			CodexEnabled:        false,
-			CodexEnabledSet:     true,
-			CodexTimeoutMs:      0,
-			CodexTimeoutMsSet:   true,
-			IterationDelayMs:    0,
-			IterationDelayMsSet: true,
-			TaskRetryCount:      0,
-			TaskRetryCountSet:   true,
+			SecondOpinionEnabled:      false,
+			SecondOpinionEnabledSet:   true,
+			SecondOpinionTimeoutMs:    0,
+			SecondOpinionTimeoutMsSet: true,
+			IterationDelayMs:          0,
+			IterationDelayMsSet:       true,
+			TaskRetryCount:            0,
+			TaskRetryCountSet:         true,
 		}
 		dst.mergeFrom(&src)
 
-		assert.False(t, dst.CodexEnabled)
-		assert.Equal(t, 0, dst.CodexTimeoutMs)
+		assert.False(t, dst.SecondOpinionEnabled)
+		assert.Equal(t, 0, dst.SecondOpinionTimeoutMs)
 		assert.Equal(t, 0, dst.IterationDelayMs)
 		assert.Equal(t, 0, dst.TaskRetryCount)
 	})
 
 	t.Run("unset flags don't merge", func(t *testing.T) {
 		dst := Values{
-			CodexEnabled:        true,
-			CodexEnabledSet:     true,
-			CodexTimeoutMs:      3600000,
-			CodexTimeoutMsSet:   true,
-			IterationDelayMs:    2000,
-			IterationDelayMsSet: true,
-			TaskRetryCount:      5,
-			TaskRetryCountSet:   true,
+			SecondOpinionEnabled:      true,
+			SecondOpinionEnabledSet:   true,
+			SecondOpinionTimeoutMs:    3600000,
+			SecondOpinionTimeoutMsSet: true,
+			IterationDelayMs:          2000,
+			IterationDelayMsSet:       true,
+			TaskRetryCount:            5,
+			TaskRetryCountSet:         true,
 		}
 		src := Values{
-			CodexEnabled:        false,
-			CodexEnabledSet:     false, // not explicitly set
-			CodexTimeoutMs:      0,
-			CodexTimeoutMsSet:   false, // not explicitly set
-			IterationDelayMs:    0,
-			IterationDelayMsSet: false, // not explicitly set
-			TaskRetryCount:      0,
-			TaskRetryCountSet:   false, // not explicitly set
+			SecondOpinionEnabled:      false,
+			SecondOpinionEnabledSet:   false, // not explicitly set
+			SecondOpinionTimeoutMs:    0,
+			SecondOpinionTimeoutMsSet: false, // not explicitly set
+			IterationDelayMs:          0,
+			IterationDelayMsSet:       false, // not explicitly set
+			TaskRetryCount:            0,
+			TaskRetryCountSet:         false, // not explicitly set
 		}
 		dst.mergeFrom(&src)
 
-		assert.True(t, dst.CodexEnabled)
-		assert.Equal(t, 3600000, dst.CodexTimeoutMs)
+		assert.True(t, dst.SecondOpinionEnabled)
+		assert.Equal(t, 3600000, dst.SecondOpinionTimeoutMs)
 		assert.Equal(t, 2000, dst.IterationDelayMs)
 		assert.Equal(t, 5, dst.TaskRetryCount)
 	})
@@ -385,12 +385,12 @@ func TestValuesLoader_parseValuesFromBytes(t *testing.T) {
 		data := []byte(`
 claude_command = /custom/claude
 claude_args = --custom-arg
-codex_enabled = false
-codex_command = /custom/codex
-codex_model = gpt-5
-codex_reasoning_effort = high
-codex_timeout_ms = 7200000
-codex_sandbox = none
+second_opinion_enabled = false
+second_opinion_command = /custom/second-opinion
+second_opinion_model = gpt-5
+second_opinion_reasoning_effort = high
+second_opinion_timeout_ms = 7200000
+second_opinion_sandbox = none
 iteration_delay_ms = 5000
 task_retry_count = 3
 plans_dir = custom/plans
@@ -400,13 +400,13 @@ plans_dir = custom/plans
 
 		assert.Equal(t, "/custom/claude", values.ClaudeCommand)
 		assert.Equal(t, "--custom-arg", values.ClaudeArgs)
-		assert.False(t, values.CodexEnabled)
-		assert.True(t, values.CodexEnabledSet)
-		assert.Equal(t, "/custom/codex", values.CodexCommand)
-		assert.Equal(t, "gpt-5", values.CodexModel)
-		assert.Equal(t, "high", values.CodexReasoningEffort)
-		assert.Equal(t, 7200000, values.CodexTimeoutMs)
-		assert.Equal(t, "none", values.CodexSandbox)
+		assert.False(t, values.SecondOpinionEnabled)
+		assert.True(t, values.SecondOpinionEnabledSet)
+		assert.Equal(t, "/custom/second-opinion", values.SecondOpinionCommand)
+		assert.Equal(t, "gpt-5", values.SecondOpinionModel)
+		assert.Equal(t, "high", values.SecondOpinionReasoningEffort)
+		assert.Equal(t, 7200000, values.SecondOpinionTimeoutMs)
+		assert.Equal(t, "none", values.SecondOpinionSandbox)
 		assert.Equal(t, 5000, values.IterationDelayMs)
 		assert.Equal(t, 3, values.TaskRetryCount)
 		assert.True(t, values.TaskRetryCountSet)
@@ -419,8 +419,8 @@ plans_dir = custom/plans
 		require.NoError(t, err)
 
 		assert.Empty(t, values.ClaudeCommand)
-		assert.False(t, values.CodexEnabled)
-		assert.False(t, values.CodexEnabledSet)
+		assert.False(t, values.SecondOpinionEnabled)
+		assert.False(t, values.SecondOpinionEnabledSet)
 	})
 
 	t.Run("bool values", func(t *testing.T) {
@@ -429,21 +429,21 @@ plans_dir = custom/plans
 			input    string
 			expected bool
 		}{
-			{"true lowercase", "codex_enabled = true", true},
-			{"TRUE uppercase", "codex_enabled = TRUE", true},
-			{"false lowercase", "codex_enabled = false", false},
-			{"yes", "codex_enabled = yes", true},
-			{"no", "codex_enabled = no", false},
-			{"1", "codex_enabled = 1", true},
-			{"0", "codex_enabled = 0", false},
+			{"true lowercase", "second_opinion_enabled = true", true},
+			{"TRUE uppercase", "second_opinion_enabled = TRUE", true},
+			{"false lowercase", "second_opinion_enabled = false", false},
+			{"yes", "second_opinion_enabled = yes", true},
+			{"no", "second_opinion_enabled = no", false},
+			{"1", "second_opinion_enabled = 1", true},
+			{"0", "second_opinion_enabled = 0", false},
 		}
 
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
 				values, err := vl.parseValuesFromBytes([]byte(tc.input))
 				require.NoError(t, err)
-				assert.Equal(t, tc.expected, values.CodexEnabled)
-				assert.True(t, values.CodexEnabledSet)
+				assert.Equal(t, tc.expected, values.SecondOpinionEnabled)
+				assert.True(t, values.SecondOpinionEnabledSet)
 			})
 		}
 	})

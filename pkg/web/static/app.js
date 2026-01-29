@@ -526,7 +526,7 @@
 
         if (event.type === 'signal') {
             // only COMPLETED (from ALL_TASKS_DONE) is a terminal success signal
-            // REVIEW_DONE and CODEX_REVIEW_DONE mark end of review passes, not end of execution
+            // REVIEW_DONE and SECOND_OPINION_REVIEW_DONE mark end of review passes, not end of execution
             var isSuccess = event.signal === 'COMPLETED';
             var isFailed = event.signal === 'FAILED';
 
@@ -554,9 +554,9 @@
                 statusBadge.textContent = 'REVIEW';
                 statusBadge.classList.add('review', 'pulse');
                 break;
-            case 'codex':
-                statusBadge.textContent = 'CODEX';
-                statusBadge.classList.add('codex', 'pulse');
+            case 'second-opinion':
+                statusBadge.textContent = 'SECOND OPINION';
+                statusBadge.classList.add('second-opinion', 'pulse');
                 break;
             case 'claude-eval':
                 statusBadge.textContent = 'EVAL';
@@ -1753,7 +1753,7 @@
             '<button class="phase-tab active" data-phase="all">All</button>\n' +
             '<button class="phase-tab" data-phase="task">Implementation</button>\n' +
             '<button class="phase-tab" data-phase="review">Claude Review</button>\n' +
-            '<button class="phase-tab" data-phase="codex">Codex Review</button>\n' +
+            '<button class="phase-tab" data-phase="second-opinion">Second Opinion Review</button>\n' +
             '<span class="nav-separator"></span>\n' +
             '<button class="collapse-btn" id="expand-all">Expand All</button>\n' +
             '<button class="collapse-btn" id="collapse-all">Collapse All</button>\n' +

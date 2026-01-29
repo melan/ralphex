@@ -1,4 +1,4 @@
-// Package executor provides CLI execution for Claude and Codex tools.
+// Package executor provides CLI execution for Claude and Second Opinion tools.
 package executor
 
 import (
@@ -311,7 +311,7 @@ func detectSignal(text string) string {
 		"<<<RALPHEX:ALL_TASKS_DONE>>>",
 		"<<<RALPHEX:TASK_FAILED>>>",
 		"<<<RALPHEX:REVIEW_DONE>>>",
-		"<<<RALPHEX:CODEX_REVIEW_DONE>>>",
+		"<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>",
 		"<<<RALPHEX:PLAN_READY>>>",
 	}
 	for _, sig := range signals {

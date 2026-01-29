@@ -94,7 +94,7 @@ func (cl *colorLoader) parseColorsFromBytes(data []byte) (ColorConfig, error) {
 	}{
 		{"color_task", &colors.Task},
 		{"color_review", &colors.Review},
-		{"color_codex", &colors.Codex},
+		{"color_second_opinion", &colors.SecondOpinion},
 		{"color_claude_eval", &colors.ClaudeEval},
 		{"color_warn", &colors.Warn},
 		{"color_error", &colors.Error},
@@ -153,8 +153,8 @@ func (dst *ColorConfig) mergeFrom(src *ColorConfig) {
 	if src.Review != "" {
 		dst.Review = src.Review
 	}
-	if src.Codex != "" {
-		dst.Codex = src.Codex
+	if src.SecondOpinion != "" {
+		dst.SecondOpinion = src.SecondOpinion
 	}
 	if src.ClaudeEval != "" {
 		dst.ClaudeEval = src.ClaudeEval

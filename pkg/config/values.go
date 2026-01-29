@@ -10,26 +10,26 @@ import (
 )
 
 // Values holds scalar configuration values.
-// Fields ending in *Set (e.g., CodexEnabledSet) track whether that field was explicitly
+// Fields ending in *Set (e.g., SecondOpinionEnabledSet) track whether that field was explicitly
 // set in config. This allows distinguishing explicit false/0 from "not set", enabling
 // proper merge behavior where local config can override global config with zero values.
 type Values struct {
-	ClaudeCommand        string
-	ClaudeArgs           string
-	CodexEnabled         bool
-	CodexEnabledSet      bool // tracks if codex_enabled was explicitly set
-	CodexCommand         string
-	CodexModel           string
-	CodexReasoningEffort string
-	CodexTimeoutMs       int
-	CodexTimeoutMsSet    bool // tracks if codex_timeout_ms was explicitly set
-	CodexSandbox         string
-	IterationDelayMs     int
-	IterationDelayMsSet  bool // tracks if iteration_delay_ms was explicitly set
-	TaskRetryCount       int
-	TaskRetryCountSet    bool // tracks if task_retry_count was explicitly set
-	PlansDir             string
-	WatchDirs            []string // directories to watch for progress files
+	ClaudeCommand                string
+	ClaudeArgs                   string
+	SecondOpinionEnabled         bool
+	SecondOpinionEnabledSet      bool // tracks if second_opinion_enabled was explicitly set
+	SecondOpinionCommand         string
+	SecondOpinionModel           string
+	SecondOpinionReasoningEffort string
+	SecondOpinionTimeoutMs       int
+	SecondOpinionTimeoutMsSet    bool // tracks if second_opinion_timeout_ms was explicitly set
+	SecondOpinionSandbox         string
+	IterationDelayMs             int
+	IterationDelayMsSet          bool // tracks if iteration_delay_ms was explicitly set
+	TaskRetryCount               int
+	TaskRetryCountSet            bool // tracks if task_retry_count was explicitly set
+	PlansDir                     string
+	WatchDirs                    []string // directories to watch for progress files
 }
 
 // valuesLoader implements ValuesLoader with embedded filesystem fallback.
@@ -121,37 +121,37 @@ func (vl *valuesLoader) parseValuesFromBytes(data []byte) (Values, error) {
 		values.ClaudeArgs = key.String()
 	}
 
-	// codex settings
-	if key, err := section.GetKey("codex_enabled"); err == nil {
+	// second opinion settings
+	if key, err := section.GetKey("second_opinion_enabled"); err == nil {
 		val, boolErr := key.Bool()
 		if boolErr != nil {
-			return Values{}, fmt.Errorf("invalid codex_enabled: %w", boolErr)
+			return Values{}, fmt.Errorf("invalid second_opinion_enabled: %w", boolErr)
 		}
-		values.CodexEnabled = val
-		values.CodexEnabledSet = true
+		values.SecondOpinionEnabled = val
+		values.SecondOpinionEnabledSet = true
 	}
-	if key, err := section.GetKey("codex_command"); err == nil {
-		values.CodexCommand = key.String()
+	if key, err := section.GetKey("second_opinion_command"); err == nil {
+		values.SecondOpinionCommand = key.String()
 	}
-	if key, err := section.GetKey("codex_model"); err == nil {
-		values.CodexModel = key.String()
+	if key, err := section.GetKey("second_opinion_model"); err == nil {
+		values.SecondOpinionModel = key.String()
 	}
-	if key, err := section.GetKey("codex_reasoning_effort"); err == nil {
-		values.CodexReasoningEffort = key.String()
+	if key, err := section.GetKey("second_opinion_reasoning_effort"); err == nil {
+		values.SecondOpinionReasoningEffort = key.String()
 	}
-	if key, err := section.GetKey("codex_timeout_ms"); err == nil {
+	if key, err := section.GetKey("second_opinion_timeout_ms"); err == nil {
 		val, intErr := key.Int()
 		if intErr != nil {
-			return Values{}, fmt.Errorf("invalid codex_timeout_ms: %w", intErr)
+			return Values{}, fmt.Errorf("invalid second_opinion_timeout_ms: %w", intErr)
 		}
 		if val < 0 {
-			return Values{}, fmt.Errorf("invalid codex_timeout_ms: must be non-negative, got %d", val)
+			return Values{}, fmt.Errorf("invalid second_opinion_timeout_ms: must be non-negative, got %d", val)
 		}
-		values.CodexTimeoutMs = val
-		values.CodexTimeoutMsSet = true
+		values.SecondOpinionTimeoutMs = val
+		values.SecondOpinionTimeoutMsSet = true
 	}
-	if key, err := section.GetKey("codex_sandbox"); err == nil {
-		values.CodexSandbox = key.String()
+	if key, err := section.GetKey("second_opinion_sandbox"); err == nil {
+		values.SecondOpinionSandbox = key.String()
 	}
 
 	// timing settings
@@ -206,25 +206,25 @@ func (dst *Values) mergeFrom(src *Values) {
 	if src.ClaudeArgs != "" {
 		dst.ClaudeArgs = src.ClaudeArgs
 	}
-	if src.CodexEnabledSet {
-		dst.CodexEnabled = src.CodexEnabled
-		dst.CodexEnabledSet = true
+	if src.SecondOpinionEnabledSet {
+		dst.SecondOpinionEnabled = src.SecondOpinionEnabled
+		dst.SecondOpinionEnabledSet = true
 	}
-	if src.CodexCommand != "" {
-		dst.CodexCommand = src.CodexCommand
+	if src.SecondOpinionCommand != "" {
+		dst.SecondOpinionCommand = src.SecondOpinionCommand
 	}
-	if src.CodexModel != "" {
-		dst.CodexModel = src.CodexModel
+	if src.SecondOpinionModel != "" {
+		dst.SecondOpinionModel = src.SecondOpinionModel
 	}
-	if src.CodexReasoningEffort != "" {
-		dst.CodexReasoningEffort = src.CodexReasoningEffort
+	if src.SecondOpinionReasoningEffort != "" {
+		dst.SecondOpinionReasoningEffort = src.SecondOpinionReasoningEffort
 	}
-	if src.CodexTimeoutMsSet {
-		dst.CodexTimeoutMs = src.CodexTimeoutMs
-		dst.CodexTimeoutMsSet = true
+	if src.SecondOpinionTimeoutMsSet {
+		dst.SecondOpinionTimeoutMs = src.SecondOpinionTimeoutMs
+		dst.SecondOpinionTimeoutMsSet = true
 	}
-	if src.CodexSandbox != "" {
-		dst.CodexSandbox = src.CodexSandbox
+	if src.SecondOpinionSandbox != "" {
+		dst.SecondOpinionSandbox = src.SecondOpinionSandbox
 	}
 	if src.IterationDelayMsSet {
 		dst.IterationDelayMs = src.IterationDelayMs

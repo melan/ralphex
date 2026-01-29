@@ -18,15 +18,15 @@ import (
 // testColors returns a Colors instance for testing with valid RGB values.
 func testColors() *Colors {
 	return NewColors(config.ColorConfig{
-		Task:       "0,255,0",
-		Review:     "0,255,255",
-		Codex:      "255,0,255",
-		ClaudeEval: "100,200,255",
-		Warn:       "255,255,0",
-		Error:      "255,0,0",
-		Signal:     "255,100,100",
-		Timestamp:  "138,138,138",
-		Info:       "180,180,180",
+		Task:          "0,255,0",
+		Review:        "0,255,255",
+		SecondOpinion: "255,0,255",
+		ClaudeEval:    "100,200,255",
+		Warn:          "255,255,0",
+		Error:         "255,0,0",
+		Signal:        "255,100,100",
+		Timestamp:     "138,138,138",
+		Info:          "180,180,180",
 	})
 }
 
@@ -41,10 +41,10 @@ func TestNewLogger(t *testing.T) {
 	}{
 		{name: "full mode with plan", cfg: Config{PlanFile: "docs/plans/feature.md", Mode: "full", Branch: "main"}, wantPath: "progress-feature.txt"},
 		{name: "review mode with plan", cfg: Config{PlanFile: "docs/plans/feature.md", Mode: "review", Branch: "main"}, wantPath: "progress-feature-review.txt"},
-		{name: "codex-only mode with plan", cfg: Config{PlanFile: "docs/plans/feature.md", Mode: "codex-only", Branch: "main"}, wantPath: "progress-feature-codex.txt"},
+		{name: "second-opinion-only mode with plan", cfg: Config{PlanFile: "docs/plans/feature.md", Mode: "second-opinion-only", Branch: "main"}, wantPath: "progress-feature-second-opinion.txt"},
 		{name: "full mode no plan", cfg: Config{Mode: "full", Branch: "main"}, wantPath: "progress.txt"},
 		{name: "review mode no plan", cfg: Config{Mode: "review", Branch: "main"}, wantPath: "progress-review.txt"},
-		{name: "codex-only mode no plan", cfg: Config{Mode: "codex-only", Branch: "main"}, wantPath: "progress-codex.txt"},
+		{name: "second-opinion-only mode no plan", cfg: Config{Mode: "second-opinion-only", Branch: "main"}, wantPath: "progress-second-opinion.txt"},
 	}
 
 	for _, tc := range tests {
@@ -251,15 +251,15 @@ func TestLogger_SetPhase(t *testing.T) {
 	l.SetPhase(PhaseReview)
 	l.Print("review output")
 
-	l.SetPhase(PhaseCodex)
-	l.Print("codex output")
+	l.SetPhase(PhaseSecondOpinion)
+	l.Print("second opinion output")
 
 	output := buf.String()
 	// check for ANSI escape sequences (color codes start with \033[)
 	assert.Contains(t, output, "\033[")
 	assert.Contains(t, output, "task output")
 	assert.Contains(t, output, "review output")
-	assert.Contains(t, output, "codex output")
+	assert.Contains(t, output, "second opinion output")
 }
 
 func TestLogger_ColorDisabled(t *testing.T) {
@@ -332,10 +332,10 @@ func TestGetProgressFilename(t *testing.T) {
 	}{
 		{"full mode with plan", "docs/plans/feature.md", "", "full", "progress-feature.txt"},
 		{"review mode with plan", "docs/plans/feature.md", "", "review", "progress-feature-review.txt"},
-		{"codex-only mode with plan", "docs/plans/feature.md", "", "codex-only", "progress-feature-codex.txt"},
+		{"second-opinion-only mode with plan", "docs/plans/feature.md", "", "second-opinion-only", "progress-feature-second-opinion.txt"},
 		{"full mode no plan", "", "", "full", "progress.txt"},
 		{"review mode no plan", "", "", "review", "progress-review.txt"},
-		{"codex-only mode no plan", "", "", "codex-only", "progress-codex.txt"},
+		{"second-opinion-only mode no plan", "", "", "second-opinion-only", "progress-second-opinion.txt"},
 		{"full with date prefix", "plans/2024-01-15-refactor.md", "", "full", "progress-2024-01-15-refactor.txt"},
 		{"plan mode with description", "", "implement caching", "plan", "progress-plan-implement-caching.txt"},
 		{"plan mode with complex description", "", "Add User Authentication!", "plan", "progress-plan-add-user-authentication.txt"},
@@ -461,7 +461,7 @@ func TestExtractSignal(t *testing.T) {
 		want  string
 	}{
 		{"full signal", "<<<RALPHEX:ALL_TASKS_DONE>>>", "ALL_TASKS_DONE"},
-		{"codex review done", "<<<RALPHEX:CODEX_REVIEW_DONE>>>", "CODEX_REVIEW_DONE"},
+		{"second opinion review done", "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>", "SECOND_OPINION_REVIEW_DONE"},
 		{"review done", "<<<RALPHEX:REVIEW_DONE>>>", "REVIEW_DONE"},
 		{"task failed", "<<<RALPHEX:TASK_FAILED>>>", "TASK_FAILED"},
 		{"signal in text", "some text <<<RALPHEX:DONE>>> more text", "DONE"},
@@ -530,15 +530,15 @@ func TestFormatListItem(t *testing.T) {
 func TestNewColors(t *testing.T) {
 	t.Run("creates colors from valid config", func(t *testing.T) {
 		cfg := config.ColorConfig{
-			Task:       "0,255,0",
-			Review:     "0,255,255",
-			Codex:      "255,0,255",
-			ClaudeEval: "100,200,255",
-			Warn:       "255,255,0",
-			Error:      "255,0,0",
-			Signal:     "255,100,100",
-			Timestamp:  "138,138,138",
-			Info:       "180,180,180",
+			Task:          "0,255,0",
+			Review:        "0,255,255",
+			SecondOpinion: "255,0,255",
+			ClaudeEval:    "100,200,255",
+			Warn:          "255,255,0",
+			Error:         "255,0,0",
+			Signal:        "255,100,100",
+			Timestamp:     "138,138,138",
+			Info:          "180,180,180",
 		}
 		colors := NewColors(cfg)
 		assert.NotNil(t, colors)
@@ -549,36 +549,36 @@ func TestNewColors(t *testing.T) {
 		assert.NotNil(t, colors.Timestamp())
 		assert.NotNil(t, colors.ForPhase(PhaseTask))
 		assert.NotNil(t, colors.ForPhase(PhaseReview))
-		assert.NotNil(t, colors.ForPhase(PhaseCodex))
+		assert.NotNil(t, colors.ForPhase(PhaseSecondOpinion))
 		assert.NotNil(t, colors.ForPhase(PhaseClaudeEval))
 	})
 
 	t.Run("panics on invalid task color", func(t *testing.T) {
 		cfg := config.ColorConfig{
-			Task:       "invalid",
-			Review:     "0,255,255",
-			Codex:      "255,0,255",
-			ClaudeEval: "100,200,255",
-			Warn:       "255,255,0",
-			Error:      "255,0,0",
-			Signal:     "255,100,100",
-			Timestamp:  "138,138,138",
-			Info:       "180,180,180",
+			Task:          "invalid",
+			Review:        "0,255,255",
+			SecondOpinion: "255,0,255",
+			ClaudeEval:    "100,200,255",
+			Warn:          "255,255,0",
+			Error:         "255,0,0",
+			Signal:        "255,100,100",
+			Timestamp:     "138,138,138",
+			Info:          "180,180,180",
 		}
 		assert.Panics(t, func() { NewColors(cfg) })
 	})
 
 	t.Run("panics on empty color", func(t *testing.T) {
 		cfg := config.ColorConfig{
-			Task:       "",
-			Review:     "0,255,255",
-			Codex:      "255,0,255",
-			ClaudeEval: "100,200,255",
-			Warn:       "255,255,0",
-			Error:      "255,0,0",
-			Signal:     "255,100,100",
-			Timestamp:  "138,138,138",
-			Info:       "180,180,180",
+			Task:          "",
+			Review:        "0,255,255",
+			SecondOpinion: "255,0,255",
+			ClaudeEval:    "100,200,255",
+			Warn:          "255,255,0",
+			Error:         "255,0,0",
+			Signal:        "255,100,100",
+			Timestamp:     "138,138,138",
+			Info:          "180,180,180",
 		}
 		assert.Panics(t, func() { NewColors(cfg) })
 	})
@@ -615,7 +615,7 @@ func TestColors_Methods(t *testing.T) {
 	t.Run("ForPhase returns phase colors", func(t *testing.T) {
 		assert.NotNil(t, colors.ForPhase(PhaseTask))
 		assert.NotNil(t, colors.ForPhase(PhaseReview))
-		assert.NotNil(t, colors.ForPhase(PhaseCodex))
+		assert.NotNil(t, colors.ForPhase(PhaseSecondOpinion))
 		assert.NotNil(t, colors.ForPhase(PhaseClaudeEval))
 	})
 }

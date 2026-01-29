@@ -152,10 +152,10 @@ func TestClaudeExecutor_parseStream(t *testing.T) {
 			wantSignal: "<<<RALPHEX:REVIEW_DONE>>>",
 		},
 		{
-			name:       "codex done signal",
-			input:      `{"type":"content_block_delta","delta":{"type":"text_delta","text":"Codex done. <<<RALPHEX:CODEX_REVIEW_DONE>>>"}}`,
-			wantOutput: "Codex done. <<<RALPHEX:CODEX_REVIEW_DONE>>>",
-			wantSignal: "<<<RALPHEX:CODEX_REVIEW_DONE>>>",
+			name:       "second_opinion done signal",
+			input:      `{"type":"content_block_delta","delta":{"type":"text_delta","text":"Second opinion done. <<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>"}}`,
+			wantOutput: "Second opinion done. <<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>",
+			wantSignal: "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>",
 		},
 		{
 			name:       "plan ready signal",
@@ -328,7 +328,7 @@ func TestDetectSignal(t *testing.T) {
 		{"task done <<<RALPHEX:ALL_TASKS_DONE>>>", "<<<RALPHEX:ALL_TASKS_DONE>>>"},
 		{"<<<RALPHEX:TASK_FAILED>>> error", "<<<RALPHEX:TASK_FAILED>>>"},
 		{"review complete <<<RALPHEX:REVIEW_DONE>>>", "<<<RALPHEX:REVIEW_DONE>>>"},
-		{"<<<RALPHEX:CODEX_REVIEW_DONE>>> analysis done", "<<<RALPHEX:CODEX_REVIEW_DONE>>>"},
+		{"<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>> analysis done", "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>"},
 		{"no signal here", ""},
 	}
 

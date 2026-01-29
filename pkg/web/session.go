@@ -54,7 +54,7 @@ const (
 type SessionMetadata struct {
 	PlanPath  string    // path to plan file (from "Plan:" header line)
 	Branch    string    // git branch (from "Branch:" header line)
-	Mode      string    // execution mode: full, review, codex-only (from "Mode:" header line)
+	Mode      string    // execution mode: full, review, second-opinion-only (from "Mode:" header line)
 	StartTime time.Time // start time (from "Started:" header line)
 }
 

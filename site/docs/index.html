@@ -388,7 +388,7 @@
         .phase { font-weight: 500; min-width: 70px; }
         .phase.task { color: #4ade80; }
         .phase.review { color: var(--blue); }
-        .phase.codex { color: var(--purple); }
+        .phase.second-opinion { color: var(--purple); }
         .success { color: #4ade80; font-weight: 600; }
 
         /* Features Section */
@@ -1040,7 +1040,7 @@
                     </div>
                     <div class="terminal-line">
                         <span class="time">[09:35:12]</span>
-                        <span class="phase codex">Codex:</span>
+                        <span class="phase second-opinion">Second Opinion:</span>
                         <span>GPT-5 review → 1 issue reported</span>
                     </div>
                     <div class="terminal-line">
@@ -1116,7 +1116,7 @@
                         <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"/>
                     </svg>
                 </div>
-                <h3>External Codex Review</h3>
+                <h3>External Second Opinion Review</h3>
                 <p>Optional GPT-5 review for independent analysis. Two AI perspectives catch more issues.</p>
             </div>
 
@@ -1161,8 +1161,8 @@
             <div class="workflow-step animate-on-scroll">
                 <div class="step-number">3</div>
                 <div class="step-content">
-                    <h3>Codex External Review</h3>
-                    <p>Independent review by GPT-5. Claude evaluates findings, fixes valid issues, iterates until codex reports no issues. Two AI perspectives catch more bugs.</p>
+                    <h3>Second Opinion External Review</h3>
+                    <p>Independent review by GPT-5. Claude evaluates findings, fixes valid issues, iterates until second opinion reports no issues. Two AI perspectives catch more bugs.</p>
                 </div>
             </div>
 
@@ -1345,7 +1345,7 @@
                     </svg>
                 </div>
                 <h3>Custom Prompts</h3>
-                <p>Control how tasks execute and reviews run. Modify the task prompt, first review, codex integration, or final review phases.</p>
+                <p>Control how tasks execute and reviews run. Modify the task prompt, first review, second opinion integration, or final review phases.</p>
                 <code class="customize-path">~/.config/ralphex/prompts/*.txt</code>
             </div>
 
@@ -1385,7 +1385,7 @@
 │   ├── task.txt        <span class="comment"># task execution</span>
 │   ├── review_first.txt<span class="comment"># 5-agent review</span>
 │   ├── review_second.txt<span class="comment"># final 2-agent review</span>
-│   └── codex.txt       <span class="comment"># external review</span>
+│   └── second_opinion.txt       <span class="comment"># external review</span>
 └── <span class="dir">agents/</span>
     ├── quality.txt     <span class="comment"># bugs, security</span>
     ├── implementation.txt

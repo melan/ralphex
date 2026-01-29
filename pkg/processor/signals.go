@@ -11,12 +11,12 @@ import (
 // Signal constants for execution control.
 // using <<<RALPHEX:...>>> format for clear detection.
 const (
-	SignalCompleted  = "<<<RALPHEX:ALL_TASKS_DONE>>>"
-	SignalFailed     = "<<<RALPHEX:TASK_FAILED>>>"
-	SignalReviewDone = "<<<RALPHEX:REVIEW_DONE>>>"
-	SignalCodexDone  = "<<<RALPHEX:CODEX_REVIEW_DONE>>>"
-	SignalQuestion   = "<<<RALPHEX:QUESTION>>>"
-	SignalPlanReady  = "<<<RALPHEX:PLAN_READY>>>"
+	SignalCompleted         = "<<<RALPHEX:ALL_TASKS_DONE>>>"
+	SignalFailed            = "<<<RALPHEX:TASK_FAILED>>>"
+	SignalReviewDone        = "<<<RALPHEX:REVIEW_DONE>>>"
+	SignalSecondOpinionDone = "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>"
+	SignalQuestion          = "<<<RALPHEX:QUESTION>>>"
+	SignalPlanReady         = "<<<RALPHEX:PLAN_READY>>>"
 )
 
 // questionSignalRe matches the QUESTION signal block with JSON payload
@@ -39,9 +39,9 @@ func IsReviewDone(signal string) bool {
 	return signal == SignalReviewDone
 }
 
-// IsCodexDone returns true if signal indicates codex phase is complete.
-func IsCodexDone(signal string) bool {
-	return signal == SignalCodexDone
+// IsSecondOpinionDone returns true if signal indicates second opinion phase is complete.
+func IsSecondOpinionDone(signal string) bool {
+	return signal == SignalSecondOpinionDone
 }
 
 // IsPlanReady returns true if signal indicates plan creation is complete.

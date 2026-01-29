@@ -34,7 +34,7 @@ func TestDefaultsInstaller_Install_CreatesConfigDir(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(configDir, "config")) //nolint:gosec // test
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "claude_command")
-	assert.Contains(t, string(data), "codex_enabled")
+	assert.Contains(t, string(data), "second_opinion_enabled")
 }
 
 func TestDefaultsInstaller_Install_ExistingDir(t *testing.T) {
@@ -255,7 +255,7 @@ func TestDefaultsInstaller_installDefaultFiles_Prompts(t *testing.T) {
 	installer := &defaultsInstaller{embedFS: defaultsFS}
 	require.NoError(t, installer.installDefaultFiles(promptsDir, "defaults/prompts", "prompt"))
 
-	expectedPrompts := []string{"task.txt", "review_first.txt", "review_second.txt", "codex.txt", "make_plan.txt"}
+	expectedPrompts := []string{"task.txt", "review_first.txt", "review_second.txt", "second_opinion.txt", "make_plan.txt"}
 	for _, prompt := range expectedPrompts {
 		promptPath := filepath.Join(promptsDir, prompt)
 		assert.FileExists(t, promptPath, "prompt file %s should be installed", prompt)
@@ -297,7 +297,7 @@ func TestDefaultsInstaller_Install_InstallsPromptFiles(t *testing.T) {
 	require.NoError(t, installer.Install(configDir))
 
 	promptsDir := filepath.Join(configDir, "prompts")
-	expectedPrompts := []string{"task.txt", "review_first.txt", "review_second.txt", "codex.txt", "make_plan.txt"}
+	expectedPrompts := []string{"task.txt", "review_first.txt", "review_second.txt", "second_opinion.txt", "make_plan.txt"}
 
 	for _, prompt := range expectedPrompts {
 		promptPath := filepath.Join(promptsDir, prompt)
@@ -720,7 +720,7 @@ func TestDefaultsInstaller_FindDifferentFiles(t *testing.T) {
 
 	t.Run("marks_missing_files", func(t *testing.T) {
 		// delete one file
-		taskPath := filepath.Join(promptsDir, "codex.txt")
+		taskPath := filepath.Join(promptsDir, "second_opinion.txt")
 		require.NoError(t, os.Remove(taskPath))
 
 		different, err := installer.findDifferentFiles(promptsDir, "defaults/prompts")
@@ -729,13 +729,13 @@ func TestDefaultsInstaller_FindDifferentFiles(t *testing.T) {
 		// find the missing file in results
 		var missingFile *fileInfo
 		for i := range different {
-			if different[i].name == "codex.txt" {
+			if different[i].name == "second_opinion.txt" {
 				missingFile = &different[i]
 				break
 			}
 		}
-		require.NotNil(t, missingFile, "codex.txt should be in different files")
-		assert.True(t, missingFile.missing, "codex.txt should be marked as missing")
+		require.NotNil(t, missingFile, "second_opinion.txt should be in different files")
+		assert.True(t, missingFile.missing, "second_opinion.txt should be marked as missing")
 	})
 }
 

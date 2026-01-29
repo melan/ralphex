@@ -22,7 +22,7 @@ func TestColorLoader_Load_EmbeddedOnly(t *testing.T) {
 	// all colors should have expected default values
 	assert.Equal(t, "0,255,0", colors.Task, "task color should be green (#00ff00)")
 	assert.Equal(t, "0,255,255", colors.Review, "review color should be cyan (#00ffff)")
-	assert.Equal(t, "208,150,217", colors.Codex, "codex color should be light magenta (#d096d9)")
+	assert.Equal(t, "208,150,217", colors.SecondOpinion, "second opinion color should be light magenta (#d096d9)")
 	assert.Equal(t, "189,214,255", colors.ClaudeEval, "claude_eval color should be light blue (#bdd6ff)")
 	assert.Equal(t, "255,197,109", colors.Warn, "warn color should be orange (#ffc56d)")
 	assert.Equal(t, "255,0,0", colors.Error, "error color should be red (#ff0000)")
@@ -51,7 +51,7 @@ color_error = #00ff00
 
 	// missing colors from embedded defaults
 	assert.Equal(t, "0,255,255", colors.Review)
-	assert.Equal(t, "208,150,217", colors.Codex)
+	assert.Equal(t, "208,150,217", colors.SecondOpinion)
 }
 
 func TestColorLoader_Load_LocalOverridesGlobal(t *testing.T) {
@@ -102,7 +102,7 @@ func TestColorLoader_Load_InvalidColor(t *testing.T) {
 	}{
 		{name: "missing hash", config: "color_task = ff0000", errPart: "color_task"},
 		{name: "wrong length", config: "color_review = #fff", errPart: "color_review"},
-		{name: "invalid chars", config: "color_codex = #gggggg", errPart: "color_codex"},
+		{name: "invalid chars", config: "color_second_opinion = #gggggg", errPart: "color_second_opinion"},
 	}
 
 	for _, tc := range tests {
@@ -126,7 +126,7 @@ func TestColorLoader_Load_AllColorsFromConfig(t *testing.T) {
 	configContent := `
 color_task = #010203
 color_review = #040506
-color_codex = #070809
+color_second_opinion = #070809
 color_claude_eval = #0a0b0c
 color_warn = #0d0e0f
 color_error = #101112
@@ -142,7 +142,7 @@ color_info = #191a1b
 
 	assert.Equal(t, "1,2,3", colors.Task)
 	assert.Equal(t, "4,5,6", colors.Review)
-	assert.Equal(t, "7,8,9", colors.Codex)
+	assert.Equal(t, "7,8,9", colors.SecondOpinion)
 	assert.Equal(t, "10,11,12", colors.ClaudeEval)
 	assert.Equal(t, "13,14,15", colors.Warn)
 	assert.Equal(t, "16,17,18", colors.Error)
@@ -158,7 +158,7 @@ func TestColorLoader_parseColorsFromBytes(t *testing.T) {
 		data := []byte(`
 color_task = #00ff00
 color_review = #00ffff
-color_codex = #ff00ff
+color_second_opinion = #ff00ff
 color_claude_eval = #64c8ff
 color_warn = #ffff00
 color_error = #ff0000
@@ -171,7 +171,7 @@ color_info = #b4b4b4
 
 		assert.Equal(t, "0,255,0", colors.Task)
 		assert.Equal(t, "0,255,255", colors.Review)
-		assert.Equal(t, "255,0,255", colors.Codex)
+		assert.Equal(t, "255,0,255", colors.SecondOpinion)
 		assert.Equal(t, "100,200,255", colors.ClaudeEval)
 		assert.Equal(t, "255,255,0", colors.Warn)
 		assert.Equal(t, "255,0,0", colors.Error)
@@ -191,7 +191,7 @@ color_error = #00ff00
 		assert.Equal(t, "255,0,0", colors.Task)
 		assert.Equal(t, "0,255,0", colors.Error)
 		assert.Empty(t, colors.Review)
-		assert.Empty(t, colors.Codex)
+		assert.Empty(t, colors.SecondOpinion)
 	})
 
 	t.Run("empty config", func(t *testing.T) {
@@ -301,21 +301,21 @@ func TestColorConfig_mergeFrom(t *testing.T) {
 	t.Run("merge all fields", func(t *testing.T) {
 		dst := &ColorConfig{}
 		src := &ColorConfig{
-			Task:       "1,2,3",
-			Review:     "4,5,6",
-			Codex:      "7,8,9",
-			ClaudeEval: "10,11,12",
-			Warn:       "13,14,15",
-			Error:      "16,17,18",
-			Signal:     "19,20,21",
-			Timestamp:  "22,23,24",
-			Info:       "25,26,27",
+			Task:          "1,2,3",
+			Review:        "4,5,6",
+			SecondOpinion: "7,8,9",
+			ClaudeEval:    "10,11,12",
+			Warn:          "13,14,15",
+			Error:         "16,17,18",
+			Signal:        "19,20,21",
+			Timestamp:     "22,23,24",
+			Info:          "25,26,27",
 		}
 		dst.mergeFrom(src)
 
 		assert.Equal(t, "1,2,3", dst.Task)
 		assert.Equal(t, "4,5,6", dst.Review)
-		assert.Equal(t, "7,8,9", dst.Codex)
+		assert.Equal(t, "7,8,9", dst.SecondOpinion)
 		assert.Equal(t, "10,11,12", dst.ClaudeEval)
 		assert.Equal(t, "13,14,15", dst.Warn)
 		assert.Equal(t, "16,17,18", dst.Error)

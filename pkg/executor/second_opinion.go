@@ -10,26 +10,26 @@ import (
 	"strings"
 )
 
-// CodexStreams holds both stderr and stdout from codex command.
-type CodexStreams struct {
+// SecondOpinionStreams holds both stderr and stdout from second opinion command.
+type SecondOpinionStreams struct {
 	Stderr io.Reader
 	Stdout io.Reader
 }
 
-// CodexRunner abstracts command execution for codex.
+// SecondOpinionRunner abstracts command execution for second opinion.
 // Returns both stderr (streaming progress) and stdout (final response).
-type CodexRunner interface {
-	Run(ctx context.Context, name string, args ...string) (streams CodexStreams, wait func() error, err error)
+type SecondOpinionRunner interface {
+	Run(ctx context.Context, name string, args ...string) (streams SecondOpinionStreams, wait func() error, err error)
 }
 
-// execCodexRunner is the default command runner using os/exec for codex.
-// codex outputs streaming progress to stderr, final response to stdout.
-type execCodexRunner struct{}
+// execSecondOpinionRunner is the default command runner using os/exec for second opinion.
+// second opinion outputs streaming progress to stderr, final response to stdout.
+type execSecondOpinionRunner struct{}
 
-func (r *execCodexRunner) Run(ctx context.Context, name string, args ...string) (CodexStreams, func() error, error) {
+func (r *execSecondOpinionRunner) Run(ctx context.Context, name string, args ...string) (SecondOpinionStreams, func() error, error) {
 	// check context before starting to avoid spawning a process that will be immediately killed
 	if err := ctx.Err(); err != nil {
-		return CodexStreams{}, nil, fmt.Errorf("context already canceled: %w", err)
+		return SecondOpinionStreams{}, nil, fmt.Errorf("context already canceled: %w", err)
 	}
 
 	// use exec.Command (not CommandContext) because we handle cancellation ourselves
@@ -41,50 +41,50 @@ func (r *execCodexRunner) Run(ctx context.Context, name string, args ...string) 
 
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		return CodexStreams{}, nil, fmt.Errorf("stderr pipe: %w", err)
+		return SecondOpinionStreams{}, nil, fmt.Errorf("stderr pipe: %w", err)
 	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return CodexStreams{}, nil, fmt.Errorf("stdout pipe: %w", err)
+		return SecondOpinionStreams{}, nil, fmt.Errorf("stdout pipe: %w", err)
 	}
 
 	if err := cmd.Start(); err != nil {
-		return CodexStreams{}, nil, fmt.Errorf("start command: %w", err)
+		return SecondOpinionStreams{}, nil, fmt.Errorf("start command: %w", err)
 	}
 
 	// setup process group cleanup with graceful shutdown on context cancellation
 	cleanup := newProcessGroupCleanup(cmd, ctx.Done())
 
-	return CodexStreams{Stderr: stderr, Stdout: stdout}, cleanup.Wait, nil
+	return SecondOpinionStreams{Stderr: stderr, Stdout: stdout}, cleanup.Wait, nil
 }
 
-// CodexExecutor runs codex CLI commands and filters output.
-type CodexExecutor struct {
-	Command         string            // command to execute, defaults to "codex"
-	Model           string            // model to use, defaults to gpt-5.2-codex
-	ReasoningEffort string            // reasoning effort level, defaults to "xhigh"
-	TimeoutMs       int               // stream idle timeout in ms, defaults to 3600000
-	Sandbox         string            // sandbox mode, defaults to "read-only"
-	ProjectDoc      string            // path to project documentation file
-	OutputHandler   func(text string) // called for each filtered output line in real-time
-	Debug           bool              // enable debug output
-	runner          CodexRunner       // for testing, nil uses default
+// SecondOpinionExecutor runs second opinion CLI commands and filters output.
+type SecondOpinionExecutor struct {
+	Command         string              // command to execute, defaults to "second-opinion"
+	Model           string              // model to use, defaults to gpt-5.2-codex
+	ReasoningEffort string              // reasoning effort level, defaults to "xhigh"
+	TimeoutMs       int                 // stream idle timeout in ms, defaults to 3600000
+	Sandbox         string              // sandbox mode, defaults to "read-only"
+	ProjectDoc      string              // path to project documentation file
+	OutputHandler   func(text string)   // called for each filtered output line in real-time
+	Debug           bool                // enable debug output
+	runner          SecondOpinionRunner // for testing, nil uses default
 }
 
-// codexFilterState tracks header separator count for filtering.
-type codexFilterState struct {
+// secondOpinionFilterState tracks header separator count for filtering.
+type secondOpinionFilterState struct {
 	headerCount int             // tracks "--------" separators seen (show content between first two)
 	seen        map[string]bool // track all shown lines for deduplication
 }
 
-// Run executes codex CLI with the given prompt and returns filtered output.
+// Run executes second opinion CLI with the given prompt and returns filtered output.
 // stderr is streamed line-by-line to OutputHandler for progress indication.
 // stdout is captured entirely as the final response (returned in Result.Output).
-func (e *CodexExecutor) Run(ctx context.Context, prompt string) Result {
+func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 	cmd := e.Command
 	if cmd == "" {
-		cmd = "codex"
+		cmd = "second-opinion"
 	}
 
 	model := e.Model
@@ -123,12 +123,12 @@ func (e *CodexExecutor) Run(ctx context.Context, prompt string) Result {
 
 	runner := e.runner
 	if runner == nil {
-		runner = &execCodexRunner{}
+		runner = &execSecondOpinionRunner{}
 	}
 
 	streams, wait, err := runner.Run(ctx, cmd, args...)
 	if err != nil {
-		return Result{Error: fmt.Errorf("start codex: %w", err)}
+		return Result{Error: fmt.Errorf("start second opinion: %w", err)}
 	}
 
 	// process stderr for progress display (header block + bold summaries)
@@ -157,21 +157,21 @@ func (e *CodexExecutor) Run(ctx context.Context, prompt string) Result {
 		if ctx.Err() != nil {
 			finalErr = fmt.Errorf("context error: %w", ctx.Err())
 		} else {
-			finalErr = fmt.Errorf("codex exited with error: %w", waitErr)
+			finalErr = fmt.Errorf("second opinion exited with error: %w", waitErr)
 		}
 	}
 
 	// detect signal in stdout (the actual response)
 	signal := detectSignal(stdoutContent)
 
-	// return stdout content as the result (the actual answer from codex)
+	// return stdout content as the result (the actual answer from second opinion)
 	return Result{Output: stdoutContent, Signal: signal, Error: finalErr}
 }
 
 // processStderr reads stderr line-by-line, filters for progress display.
 // shows header block (between first two "--------" separators) and bold summaries.
-func (e *CodexExecutor) processStderr(ctx context.Context, r io.Reader) error {
-	state := &codexFilterState{}
+func (e *SecondOpinionExecutor) processStderr(ctx context.Context, r io.Reader) error {
+	state := &secondOpinionFilterState{}
 	scanner := bufio.NewScanner(r)
 	// increase buffer size for large output lines
 	buf := make([]byte, 0, 64*1024)
@@ -199,7 +199,7 @@ func (e *CodexExecutor) processStderr(ctx context.Context, r io.Reader) error {
 }
 
 // readStdout reads the entire stdout content as the final response.
-func (e *CodexExecutor) readStdout(r io.Reader) (string, error) {
+func (e *SecondOpinionExecutor) readStdout(r io.Reader) (string, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", fmt.Errorf("read stdout: %w", err)
@@ -207,10 +207,10 @@ func (e *CodexExecutor) readStdout(r io.Reader) (string, error) {
 	return string(data), nil
 }
 
-// shouldDisplay implements a simple filter for codex stderr output.
+// shouldDisplay implements a simple filter for second_opinion stderr output.
 // shows: header block (between first two "--------" separators) and bold summaries.
 // also deduplicates lines to avoid non-consecutive repeats.
-func (e *CodexExecutor) shouldDisplay(line string, state *codexFilterState) (bool, string) {
+func (e *SecondOpinionExecutor) shouldDisplay(line string, state *secondOpinionFilterState) (bool, string) {
 	s := strings.TrimSpace(line)
 	if s == "" {
 		return false, ""
@@ -252,7 +252,7 @@ func (e *CodexExecutor) shouldDisplay(line string, state *codexFilterState) (boo
 }
 
 // stripBold removes markdown bold markers (**text**) from text.
-func (e *CodexExecutor) stripBold(s string) string {
+func (e *SecondOpinionExecutor) stripBold(s string) string {
 	// replace **text** with text
 	result := s
 	for {

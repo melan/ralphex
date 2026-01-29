@@ -24,15 +24,15 @@ import (
 // testColors returns a Colors instance for testing.
 func testColors() *progress.Colors {
 	return progress.NewColors(config.ColorConfig{
-		Task:       "0,255,0",
-		Review:     "0,255,255",
-		Codex:      "255,0,255",
-		ClaudeEval: "100,200,255",
-		Warn:       "255,255,0",
-		Error:      "255,0,0",
-		Signal:     "255,100,100",
-		Timestamp:  "138,138,138",
-		Info:       "180,180,180",
+		Task:          "0,255,0",
+		Review:        "0,255,255",
+		SecondOpinion: "255,0,255",
+		ClaudeEval:    "100,200,255",
+		Warn:          "255,255,0",
+		Error:         "255,0,0",
+		Signal:        "255,100,100",
+		Timestamp:     "138,138,138",
+		Info:          "180,180,180",
 	})
 }
 
@@ -98,11 +98,11 @@ func TestDetermineMode(t *testing.T) {
 	}{
 		{name: "default_is_full", opts: opts{}, expected: processor.ModeFull},
 		{name: "review_flag", opts: opts{Review: true}, expected: processor.ModeReview},
-		{name: "codex_only_flag", opts: opts{CodexOnly: true}, expected: processor.ModeCodexOnly},
-		{name: "codex_only_takes_precedence", opts: opts{Review: true, CodexOnly: true}, expected: processor.ModeCodexOnly},
+		{name: "second_opinion_only_flag", opts: opts{SecondOpinionOnly: true}, expected: processor.ModeSecondOpinionOnly},
+		{name: "second_opinion_only_takes_precedence", opts: opts{Review: true, SecondOpinionOnly: true}, expected: processor.ModeSecondOpinionOnly},
 		{name: "plan_flag", opts: opts{PlanDescription: "add caching"}, expected: processor.ModePlan},
 		{name: "plan_takes_precedence_over_review", opts: opts{PlanDescription: "add caching", Review: true}, expected: processor.ModePlan},
-		{name: "plan_takes_precedence_over_codex", opts: opts{PlanDescription: "add caching", CodexOnly: true}, expected: processor.ModePlan},
+		{name: "plan_takes_precedence_over_second_opinion", opts: opts{PlanDescription: "add caching", SecondOpinionOnly: true}, expected: processor.ModePlan},
 	}
 
 	for _, tc := range tests {
@@ -304,7 +304,7 @@ func TestAutoPlanModeDetection(t *testing.T) {
 		assert.NotErrorIs(t, err, errNoPlansFound, "review mode should skip auto-plan-mode")
 	})
 
-	t.Run("codex_only_mode_skips_auto_plan_mode", func(t *testing.T) {
+	t.Run("second_opinion_only_mode_skips_auto_plan_mode", func(t *testing.T) {
 		// skip if claude not installed
 		if _, err := exec.LookPath("claude"); err != nil {
 			t.Skip("claude not installed")
@@ -320,17 +320,17 @@ func TestAutoPlanModeDetection(t *testing.T) {
 		// create empty plans dir
 		require.NoError(t, os.MkdirAll("docs/plans", 0o750))
 
-		// run in codex-only mode with canceled context - should not trigger auto-plan-mode
-		// plan is optional in codex-only mode, so it proceeds (then fails on canceled context)
+		// run in second_opinion_only mode with canceled context - should not trigger auto-plan-mode
+		// plan is optional in second_opinion_only mode, so it proceeds (then fails on canceled context)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel() // cancel immediately to avoid actual execution
 
-		o := opts{CodexOnly: true, MaxIterations: 1}
+		o := opts{SecondOpinionOnly: true, MaxIterations: 1}
 		err = run(ctx, o)
 		// error should be from context cancellation or runner, not "no plans found"
-		// this verifies auto-plan-mode is skipped for --codex-only flag
+		// this verifies auto-plan-mode is skipped for --second_opinion_only flag
 		require.Error(t, err)
-		assert.NotErrorIs(t, err, errNoPlansFound, "codex-only mode should skip auto-plan-mode")
+		assert.NotErrorIs(t, err, errNoPlansFound, "second_opinion_only mode should skip auto-plan-mode")
 	})
 }
 
@@ -391,9 +391,9 @@ func TestPreparePlanFile(t *testing.T) {
 func TestCreateRunner(t *testing.T) {
 	t.Run("maps_config_correctly", func(t *testing.T) {
 		cfg := &config.Config{
-			IterationDelayMs: 5000,
-			TaskRetryCount:   3,
-			CodexEnabled:     false,
+			IterationDelayMs:     5000,
+			TaskRetryCount:       3,
+			SecondOpinionEnabled: false,
 		}
 		o := opts{MaxIterations: 100, Debug: true, NoColor: true}
 
@@ -407,17 +407,17 @@ func TestCreateRunner(t *testing.T) {
 		assert.NotNil(t, runner)
 	})
 
-	t.Run("codex_only_mode_forces_codex_enabled", func(t *testing.T) {
-		cfg := &config.Config{CodexEnabled: false} // explicitly disabled in config
+	t.Run("second_opinion_only_mode_forces_second_opinion_enabled", func(t *testing.T) {
+		cfg := &config.Config{SecondOpinionEnabled: false} // explicitly disabled in config
 		o := opts{MaxIterations: 50}
 
 		colors := testColors()
-		log, err := progress.NewLogger(progress.Config{PlanFile: "", Mode: "codex", Branch: "test", NoColor: true}, colors)
+		log, err := progress.NewLogger(progress.Config{PlanFile: "", Mode: "second_opinion_only", Branch: "test", NoColor: true}, colors)
 		require.NoError(t, err)
 		defer log.Close()
 
-		// in codex-only mode, CodexEnabled should be forced to true
-		runner := createRunner(cfg, o, "", processor.ModeCodexOnly, log)
+		// in second_opinion_only mode, SecondOpinionEnabled should be forced to true
+		runner := createRunner(cfg, o, "", processor.ModeSecondOpinionOnly, log)
 		assert.NotNil(t, runner)
 		// we can't directly check runner internals, but this tests the code path runs without panic
 	})

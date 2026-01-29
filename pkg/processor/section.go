@@ -7,21 +7,21 @@ type Phase string
 
 // Phase constants for execution stages.
 const (
-	PhaseTask       Phase = "task"        // execution phase (green)
-	PhaseReview     Phase = "review"      // code review phase (cyan)
-	PhaseCodex      Phase = "codex"       // codex analysis phase (magenta)
-	PhaseClaudeEval Phase = "claude-eval" // claude evaluating codex (bright cyan)
-	PhasePlan       Phase = "plan"        // plan creation phase (info color)
+	PhaseTask          Phase = "task"           // execution phase (green)
+	PhaseReview        Phase = "review"         // code review phase (cyan)
+	PhaseSecondOpinion Phase = "second-opinion" // second opinion analysis phase (magenta)
+	PhaseClaudeEval    Phase = "claude-eval"    // claude evaluating second opinion (bright cyan)
+	PhasePlan          Phase = "plan"           // plan creation phase (info color)
 )
 
 // SectionType represents the semantic type of a section header.
 // the web layer uses these types to emit appropriate boundary events:
 //   - SectionTaskIteration: emits task_start/task_end events
-//   - SectionClaudeReview, SectionCodexIteration: emits iteration_start events
+//   - SectionClaudeReview, SectionSecondOpinionIteration: emits iteration_start events
 //   - SectionGeneric, SectionClaudeEval: no boundary events, just section headers
 //
 // invariants:
-//   - Iteration > 0 for SectionTaskIteration, SectionClaudeReview, SectionCodexIteration
+//   - Iteration > 0 for SectionTaskIteration, SectionClaudeReview, SectionSecondOpinionIteration
 //   - Iteration == 0 for SectionGeneric, SectionClaudeEval
 //
 // prefer using the constructor functions (NewTaskIterationSection, etc.) to ensure
@@ -35,9 +35,9 @@ const (
 	SectionTaskIteration
 	// SectionClaudeReview represents a Claude review iteration.
 	SectionClaudeReview
-	// SectionCodexIteration represents a Codex review iteration.
-	SectionCodexIteration
-	// SectionClaudeEval represents Claude evaluating codex findings.
+	// SectionSecondOpinionIteration represents a Second Opinion review iteration.
+	SectionSecondOpinionIteration
+	// SectionClaudeEval represents Claude evaluating second opinion findings.
 	SectionClaudeEval
 	// SectionPlanIteration represents a plan creation iteration.
 	SectionPlanIteration
@@ -74,20 +74,20 @@ func NewClaudeReviewSection(iteration int, suffix string) Section {
 	}
 }
 
-// NewCodexIterationSection creates a section for Codex review iteration.
-func NewCodexIterationSection(iteration int) Section {
+// NewSecondOpinionIterationSection creates a section for Second Opinion review iteration.
+func NewSecondOpinionIterationSection(iteration int) Section {
 	return Section{
-		Type:      SectionCodexIteration,
+		Type:      SectionSecondOpinionIteration,
 		Iteration: iteration,
-		Label:     fmt.Sprintf("codex iteration %d", iteration),
+		Label:     fmt.Sprintf("second opinion iteration %d", iteration),
 	}
 }
 
-// NewClaudeEvalSection creates a section for Claude evaluating codex findings.
+// NewClaudeEvalSection creates a section for Claude evaluating second opinion findings.
 func NewClaudeEvalSection() Section {
 	return Section{
 		Type:  SectionClaudeEval,
-		Label: "claude evaluating codex findings",
+		Label: "claude evaluating second opinion findings",
 	}
 }
 

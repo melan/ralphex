@@ -530,8 +530,8 @@ func phaseFromSection(name string) processor.Phase {
 		return processor.PhaseTask
 	case strings.Contains(nameLower, "review"):
 		return processor.PhaseReview
-	case strings.Contains(nameLower, "codex"):
-		return processor.PhaseCodex
+	case strings.Contains(nameLower, "second-opinion"):
+		return processor.PhaseSecondOpinion
 	case strings.Contains(nameLower, "claude-eval") || strings.Contains(nameLower, "claude eval"):
 		return processor.PhaseClaudeEval
 	default:

@@ -20,7 +20,7 @@ make fmt        # format code
 ```
 cmd/ralphex/        # main entry point, CLI parsing
 pkg/config/         # configuration loading, defaults, prompts, agents
-pkg/executor/       # claude and codex CLI execution
+pkg/executor/       # claude and second opinion CLI execution
 pkg/git/            # git operations using go-git library
 pkg/processor/      # orchestration loop, prompts, signals
 pkg/progress/       # timestamped logging with color
@@ -42,7 +42,7 @@ docs/plans/         # plan files location
 - Streaming output with timestamps
 - Progress logging to files
 - Progress file locking (flock) for active session detection
-- Multiple execution modes: full, review-only, codex-only, plan creation
+- Multiple execution modes: full, review-only, second-opinion-only, plan creation
 - Configuration via `~/.config/ralphex/` with embedded defaults
 - File watching for multi-session dashboard using fsnotify
 
@@ -123,7 +123,7 @@ project/
 - **scalars/colors**: per-field fallback to embedded defaults if missing
 - **prompts**: copied if dir empty, per-file fallback to embedded if deleted
 - **agents**: copied if dir empty, no fallback (user controls full set)
-- `*Set` flags (e.g., `CodexEnabledSet`) distinguish explicit `false`/`0` from "not set"
+- `*Set` flags (e.g., `SecondOpinionEnabledSet`) distinguish explicit `false`/`0` from "not set"
 - If ANY `.txt` exists in prompts/ or agents/, no defaults copied (user manages that dir)
 
 ### Agent System
@@ -152,7 +152,7 @@ go test -cover ./...    # with coverage
 
 ## End-to-End Testing
 
-Unit tests mock external calls. After ANY code changes, run e2e test with a toy project to verify actual claude/codex integration and output streaming.
+Unit tests mock external calls. After ANY code changes, run e2e test with a toy project to verify actual claude/second opinion integration and output streaming.
 
 ### Create Toy Project
 
@@ -173,7 +173,7 @@ cd /tmp/ralphex-test
 1. Creates branch `fix-issues`
 2. Phase 1: executes Task 1, then Task 2
 3. Phase 2: first Claude review
-4. Phase 2.5: codex external review
+4. Phase 2.5: second opinion external review
 5. Phase 3: second Claude review
 6. Moves plan to `docs/plans/completed/`
 
@@ -191,13 +191,13 @@ git add -A && git commit -m "add comment"
 go run <ralphex-project-root>/cmd/ralphex --review
 ```
 
-### Test Codex-Only Mode
+### Test Second-Opinion-Only Mode
 
 ```bash
 cd /tmp/ralphex-test
 
-# run codex-only review
-go run <ralphex-project-root>/cmd/ralphex --codex-only
+# run second-opinion-only review
+go run <ralphex-project-root>/cmd/ralphex --second-opinion-only
 ```
 
 ### Monitor Progress
@@ -219,7 +219,7 @@ tail -50 progress-*.txt
 3. **MUST** run end-to-end test with toy project (see above)
 4. Monitor `tail -f progress-*.txt` to verify output streaming works
 
-Unit tests don't verify actual codex/claude integration or output formatting. The toy project test is the only way to verify streaming output works correctly.
+Unit tests don't verify actual second opinion/claude integration or output formatting. The toy project test is the only way to verify streaming output works correctly.
 
 ## Before Submitting a PR
 

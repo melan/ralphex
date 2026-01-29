@@ -28,19 +28,21 @@ import (
 
 // opts holds all command-line options.
 type opts struct {
-	MaxIterations   int      `short:"m" long:"max-iterations" default:"50" description:"maximum task iterations"`
-	Review          bool     `short:"r" long:"review" description:"skip task execution, run full review pipeline"`
-	CodexOnly       bool     `short:"c" long:"codex-only" description:"skip tasks and first review, run only codex loop"`
-	PlanDescription string   `long:"plan" description:"create plan interactively (enter plan description)"`
-	Debug           bool     `short:"d" long:"debug" description:"enable debug logging"`
-	NoColor         bool     `long:"no-color" description:"disable color output"`
-	Version         bool     `short:"v" long:"version" description:"print version and exit"`
-	Serve           bool     `short:"s" long:"serve" description:"start web dashboard for real-time streaming"`
-	Port            int      `short:"p" long:"port" default:"8080" description:"web dashboard port"`
-	Watch           []string `short:"w" long:"watch" description:"directories to watch for progress files (repeatable)"`
-	Reset           bool     `long:"reset" description:"interactively reset global config to embedded defaults"`
+	MaxIterations     int      `short:"m" long:"max-iterations" default:"50" description:"maximum task iterations"`
+	Review            bool     `short:"r" long:"review" description:"skip task execution, run full review pipeline"`
+	SecondOpinionOnly bool     `short:"o" long:"second-opinion-only" description:"skip tasks and first review, run only second opinion loop"`
+	PlanDescription   string   `long:"plan" description:"create plan interactively (enter plan description)"`
+	Debug             bool     `short:"d" long:"debug" description:"enable debug logging"`
+	NoColor           bool     `long:"no-color" description:"disable color output"`
+	Version           bool     `short:"v" long:"version" description:"print version and exit"`
+	Serve             bool     `short:"s" long:"serve" description:"start web dashboard for real-time streaming"`
+	Port              int      `short:"p" long:"port" default:"8080" description:"web dashboard port"`
+	Watch             []string `short:"w" long:"watch" description:"directories to watch for progress files (repeatable)"`
+	Reset             bool     `long:"reset" description:"interactively reset global config to embedded defaults"`
 
 	PlanFile string `positional-arg-name:"plan-file" description:"path to plan file (optional, uses fzf if omitted)"`
+
+	PromptsLibrary string `long:"prompts-library" description:"path to prompts library"`
 }
 
 var revision = "unknown"
@@ -192,7 +194,7 @@ func run(ctx context.Context, o opts) error {
 	// select and prepare plan file (not needed for plan mode)
 	planFile, err := preparePlanFile(ctx, planSelector{
 		PlanFile: o.PlanFile,
-		Optional: o.Review || o.CodexOnly,
+		Optional: o.Review || o.SecondOpinionOnly,
 		PlansDir: cfg.PlansDir,
 		Colors:   colors,
 	})
@@ -251,7 +253,7 @@ func promptPlanDescription(r io.Reader, colors *progress.Colors) string {
 // tryAutoPlanMode attempts to switch to plan mode when no plans are found on main/master.
 // returns (true, nil) if user canceled, (true, err) if plan mode was attempted, or (false, nil) if auto-plan-mode doesn't apply.
 func tryAutoPlanMode(ctx context.Context, err error, o opts, gitOps *git.Repo, cfg *config.Config, colors *progress.Colors) (bool, error) {
-	if !errors.Is(err, errNoPlansFound) || o.Review || o.CodexOnly {
+	if !errors.Is(err, errNoPlansFound) || o.Review || o.SecondOpinionOnly {
 		return false, nil
 	}
 
@@ -410,8 +412,8 @@ func determineMode(o opts) processor.Mode {
 	switch {
 	case o.PlanDescription != "":
 		return processor.ModePlan
-	case o.CodexOnly:
-		return processor.ModeCodexOnly
+	case o.SecondOpinionOnly:
+		return processor.ModeSecondOpinionOnly
 	case o.Review:
 		return processor.ModeReview
 	default:
@@ -429,22 +431,22 @@ func validateFlags(o opts) error {
 
 // createRunner creates a processor.Runner with the given configuration.
 func createRunner(cfg *config.Config, o opts, planFile string, mode processor.Mode, log processor.Logger) *processor.Runner {
-	// --codex-only mode forces codex enabled regardless of config
-	codexEnabled := cfg.CodexEnabled
-	if mode == processor.ModeCodexOnly {
-		codexEnabled = true
+	// --second_opinion_only mode forces second_opinion enabled regardless of config
+	secondOpinionEnabled := cfg.SecondOpinionEnabled
+	if mode == processor.ModeSecondOpinionOnly {
+		secondOpinionEnabled = true
 	}
 	return processor.New(processor.Config{
-		PlanFile:         planFile,
-		ProgressPath:     log.Path(),
-		Mode:             mode,
-		MaxIterations:    o.MaxIterations,
-		Debug:            o.Debug,
-		NoColor:          o.NoColor,
-		IterationDelayMs: cfg.IterationDelayMs,
-		TaskRetryCount:   cfg.TaskRetryCount,
-		CodexEnabled:     codexEnabled,
-		AppConfig:        cfg,
+		PlanFile:             planFile,
+		ProgressPath:         log.Path(),
+		Mode:                 mode,
+		MaxIterations:        o.MaxIterations,
+		Debug:                o.Debug,
+		NoColor:              o.NoColor,
+		IterationDelayMs:     cfg.IterationDelayMs,
+		TaskRetryCount:       cfg.TaskRetryCount,
+		SecondOpinionEnabled: secondOpinionEnabled,
+		AppConfig:            cfg,
 	}, log)
 }
 
@@ -1090,5 +1092,5 @@ func runReset() error {
 // this allows reset to work standalone (exit after reset) while also supporting
 // combined usage like "ralphex --reset docs/plans/feature.md".
 func isResetOnly(o opts) bool {
-	return o.PlanFile == "" && !o.Review && !o.CodexOnly && !o.Serve && o.PlanDescription == "" && len(o.Watch) == 0
+	return o.PlanFile == "" && !o.Review && !o.SecondOpinionOnly && !o.Serve && o.PlanDescription == "" && len(o.Watch) == 0
 }

@@ -17,7 +17,7 @@ func Test_defaultsFS(t *testing.T) {
 	data, err := fs.ReadFile("defaults/config")
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "claude_command")
-	assert.Contains(t, string(data), "codex_enabled")
+	assert.Contains(t, string(data), "second_opinion_enabled")
 	assert.Contains(t, string(data), "iteration_delay_ms")
 }
 
@@ -31,7 +31,7 @@ func Test_defaultsFS_PromptFiles(t *testing.T) {
 		{file: "defaults/prompts/task.txt", contains: []string{"{{PLAN_FILE}}", "{{PROGRESS_FILE}}", "RALPHEX:ALL_TASKS_DONE", "RALPHEX:TASK_FAILED"}},
 		{file: "defaults/prompts/review_first.txt", contains: []string{"{{GOAL}}", "{{PROGRESS_FILE}}", "RALPHEX:REVIEW_DONE", "{{agent:quality}}", "{{agent:testing}}"}},
 		{file: "defaults/prompts/review_second.txt", contains: []string{"{{GOAL}}", "{{PROGRESS_FILE}}", "RALPHEX:REVIEW_DONE", "{{agent:quality}}", "{{agent:implementation}}"}},
-		{file: "defaults/prompts/codex.txt", contains: []string{"{{CODEX_OUTPUT}}", "RALPHEX:CODEX_REVIEW_DONE", "GPT-5.2"}},
+		{file: "defaults/prompts/second_opinion.txt", contains: []string{"{{SECOND_OPINION_OUTPUT}}", "RALPHEX:SECOND_OPINION_REVIEW_DONE", "GPT-5.2"}},
 	}
 
 	for _, tc := range testCases {
@@ -54,7 +54,7 @@ func Test_defaultsFS_AllFilesPresent(t *testing.T) {
 		"defaults/prompts/task.txt",
 		"defaults/prompts/review_first.txt",
 		"defaults/prompts/review_second.txt",
-		"defaults/prompts/codex.txt",
+		"defaults/prompts/second_opinion.txt",
 	}
 
 	for _, file := range expectedFiles {
@@ -115,13 +115,13 @@ func TestLoad_PopulatesAllFields(t *testing.T) {
 	// should have config values from defaults
 	assert.NotEmpty(t, cfg.ClaudeCommand)
 	assert.NotEmpty(t, cfg.ClaudeArgs)
-	assert.NotEmpty(t, cfg.CodexCommand)
+	assert.NotEmpty(t, cfg.SecondOpinionCommand)
 
 	// should have prompts loaded
 	assert.NotEmpty(t, cfg.TaskPrompt)
 	assert.NotEmpty(t, cfg.ReviewFirstPrompt)
 	assert.NotEmpty(t, cfg.ReviewSecondPrompt)
-	assert.NotEmpty(t, cfg.CodexPrompt)
+	assert.NotEmpty(t, cfg.SecondOpinionPrompt)
 }
 
 func TestLoad_WithUserConfig(t *testing.T) {
@@ -164,7 +164,7 @@ func TestEmbeddedDefaultsColorValues(t *testing.T) {
 	// verify all 9 colors have expected default values (from defaults/config)
 	assert.Equal(t, "0,255,0", cfg.Colors.Task, "task color should be green (#00ff00)")
 	assert.Equal(t, "0,255,255", cfg.Colors.Review, "review color should be cyan (#00ffff)")
-	assert.Equal(t, "208,150,217", cfg.Colors.Codex, "codex color should be light magenta (#d096d9)")
+	assert.Equal(t, "208,150,217", cfg.Colors.SecondOpinion, "second opinion color should be light magenta (#d096d9)")
 	assert.Equal(t, "189,214,255", cfg.Colors.ClaudeEval, "claude_eval color should be light blue (#bdd6ff)")
 	assert.Equal(t, "255,197,109", cfg.Colors.Warn, "warn color should be orange (#ffc56d)")
 	assert.Equal(t, "255,0,0", cfg.Colors.Error, "error color should be red (#ff0000)")
@@ -193,13 +193,13 @@ func TestLoad_PartialConfig(t *testing.T) {
 	// missing values filled from embedded defaults
 	assert.Equal(t, "claude", cfg.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", cfg.ClaudeArgs)
-	assert.Equal(t, "codex", cfg.CodexCommand)
-	assert.Equal(t, "gpt-5.2-codex", cfg.CodexModel)
-	assert.Equal(t, "xhigh", cfg.CodexReasoningEffort)
-	assert.Equal(t, "read-only", cfg.CodexSandbox)
+	assert.Equal(t, "codex", cfg.SecondOpinionCommand)
+	assert.Equal(t, "gpt-5.2-codex", cfg.SecondOpinionModel)
+	assert.Equal(t, "xhigh", cfg.SecondOpinionReasoningEffort)
+	assert.Equal(t, "read-only", cfg.SecondOpinionSandbox)
 	assert.Equal(t, 2000, cfg.IterationDelayMs)
-	assert.Equal(t, 3600000, cfg.CodexTimeoutMs)
-	assert.True(t, cfg.CodexEnabled)
+	assert.Equal(t, 3600000, cfg.SecondOpinionTimeoutMs)
+	assert.True(t, cfg.SecondOpinionEnabled)
 	assert.Equal(t, 1, cfg.TaskRetryCount)
 }
 
@@ -219,14 +219,14 @@ func TestLoad_EmptyConfig(t *testing.T) {
 	// all values should come from embedded defaults
 	assert.Equal(t, "claude", cfg.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", cfg.ClaudeArgs)
-	assert.Equal(t, "codex", cfg.CodexCommand)
-	assert.Equal(t, "gpt-5.2-codex", cfg.CodexModel)
-	assert.Equal(t, "xhigh", cfg.CodexReasoningEffort)
-	assert.Equal(t, "read-only", cfg.CodexSandbox)
+	assert.Equal(t, "codex", cfg.SecondOpinionCommand)
+	assert.Equal(t, "gpt-5.2-codex", cfg.SecondOpinionModel)
+	assert.Equal(t, "xhigh", cfg.SecondOpinionReasoningEffort)
+	assert.Equal(t, "read-only", cfg.SecondOpinionSandbox)
 	assert.Equal(t, "docs/plans", cfg.PlansDir)
 	assert.Equal(t, 2000, cfg.IterationDelayMs)
-	assert.Equal(t, 3600000, cfg.CodexTimeoutMs)
-	assert.True(t, cfg.CodexEnabled)
+	assert.Equal(t, 3600000, cfg.SecondOpinionTimeoutMs)
+	assert.True(t, cfg.SecondOpinionEnabled)
 	assert.Equal(t, 1, cfg.TaskRetryCount)
 }
 
@@ -249,23 +249,23 @@ func TestLoad_ExplicitZeroTaskRetryCount(t *testing.T) {
 	assert.True(t, cfg.TaskRetryCountSet)
 }
 
-func TestLoad_ExplicitFalseCodexEnabled(t *testing.T) {
+func TestLoad_ExplicitFalseSecondOpinionEnabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	configDir := filepath.Join(tmpDir, "ralphex")
 	require.NoError(t, os.MkdirAll(configDir, 0o700))
 	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "prompts"), 0o700))
 	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "agents"), 0o700))
 
-	// explicitly set codex_enabled to false
-	configContent := `codex_enabled = false`
+	// explicitly set second_opinion_enabled to false
+	configContent := `second_opinion_enabled = false`
 	require.NoError(t, os.WriteFile(filepath.Join(configDir, "config"), []byte(configContent), 0o600))
 
 	cfg, err := Load(configDir)
 	require.NoError(t, err)
 
 	// explicit false should be preserved (not overwritten by default true)
-	assert.False(t, cfg.CodexEnabled)
-	assert.True(t, cfg.CodexEnabledSet)
+	assert.False(t, cfg.SecondOpinionEnabled)
+	assert.True(t, cfg.SecondOpinionEnabledSet)
 }
 
 func TestLoad_AllUserValues(t *testing.T) {
@@ -279,12 +279,12 @@ func TestLoad_AllUserValues(t *testing.T) {
 	configContent := `
 claude_command = /custom/claude
 claude_args = --custom
-codex_enabled = false
-codex_command = /custom/codex
-codex_model = custom-model
-codex_reasoning_effort = low
-codex_timeout_ms = 1000
-codex_sandbox = none
+second_opinion_enabled = false
+second_opinion_command = /custom/second-opinion
+second_opinion_model = custom-model
+second_opinion_reasoning_effort = low
+second_opinion_timeout_ms = 1000
+second_opinion_sandbox = none
 iteration_delay_ms = 500
 task_retry_count = 5
 plans_dir = my/plans
@@ -297,12 +297,13 @@ plans_dir = my/plans
 	// all values should be user-specified, not defaults
 	assert.Equal(t, "/custom/claude", cfg.ClaudeCommand)
 	assert.Equal(t, "--custom", cfg.ClaudeArgs)
-	assert.False(t, cfg.CodexEnabled)
-	assert.Equal(t, "/custom/codex", cfg.CodexCommand)
-	assert.Equal(t, "custom-model", cfg.CodexModel)
-	assert.Equal(t, "low", cfg.CodexReasoningEffort)
-	assert.Equal(t, 1000, cfg.CodexTimeoutMs)
-	assert.Equal(t, "none", cfg.CodexSandbox)
+	assert.False(t, cfg.SecondOpinionEnabled)
+	assert.True(t, cfg.SecondOpinionEnabledSet)
+	assert.Equal(t, "/custom/second-opinion", cfg.SecondOpinionCommand)
+	assert.Equal(t, "custom-model", cfg.SecondOpinionModel)
+	assert.Equal(t, "low", cfg.SecondOpinionReasoningEffort)
+	assert.Equal(t, 1000, cfg.SecondOpinionTimeoutMs)
+	assert.Equal(t, "none", cfg.SecondOpinionSandbox)
 	assert.Equal(t, 500, cfg.IterationDelayMs)
 	assert.Equal(t, 5, cfg.TaskRetryCount)
 	assert.Equal(t, "my/plans", cfg.PlansDir)
@@ -405,7 +406,7 @@ color_task = #0000ff
 	assert.Equal(t, "0,255,0", cfg.Colors.Error)
 }
 
-func TestLocalConfig_LocalOverridesCodexEnabled(t *testing.T) {
+func TestLocalConfig_LocalOverridesSecondOpinionEnabled(t *testing.T) {
 	tmpDir := t.TempDir()
 	globalDir := filepath.Join(tmpDir, "global")
 	localDir := filepath.Join(tmpDir, ".ralphex")
@@ -415,19 +416,19 @@ func TestLocalConfig_LocalOverridesCodexEnabled(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(globalDir, "agents"), 0o700))
 	require.NoError(t, os.MkdirAll(localDir, 0o700))
 
-	// global config with codex_enabled = true
-	globalConfig := `codex_enabled = true`
+	// global config with second_opinion_enabled = true
+	globalConfig := `second_opinion_enabled = true`
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "config"), []byte(globalConfig), 0o600))
 
-	// local config disables codex
-	localConfig := `codex_enabled = false`
+	// local config disables second opinion
+	localConfig := `second_opinion_enabled = false`
 	require.NoError(t, os.WriteFile(filepath.Join(localDir, "config"), []byte(localConfig), 0o600))
 
 	cfg, err := loadWithLocal(globalDir, localDir)
 	require.NoError(t, err)
 
-	assert.False(t, cfg.CodexEnabled)
-	assert.True(t, cfg.CodexEnabledSet)
+	assert.False(t, cfg.SecondOpinionEnabled)
+	assert.True(t, cfg.SecondOpinionEnabledSet)
 }
 
 func TestLocalConfig_LocalOverridesTaskRetryCount(t *testing.T) {
@@ -587,7 +588,7 @@ color_error = #00ff00
 	// local config: override some values + different color
 	localConfig := `
 claude_command = local-claude
-codex_enabled = false
+second_opinion_enabled = false
 color_task = #0000ff
 `
 	require.NoError(t, os.WriteFile(filepath.Join(localDir, "config"), []byte(localConfig), 0o600))
@@ -604,8 +605,8 @@ color_task = #0000ff
 	// --- verify values merge chain: embedded → global → local ---
 	// local override
 	assert.Equal(t, "local-claude", cfg.ClaudeCommand)
-	assert.False(t, cfg.CodexEnabled, "local codex_enabled=false should override")
-	assert.True(t, cfg.CodexEnabledSet)
+	assert.False(t, cfg.SecondOpinionEnabled, "local second_opinion_enabled=false should override")
+	assert.True(t, cfg.SecondOpinionEnabledSet)
 
 	// global preserved (not in local)
 	assert.Equal(t, 5000, cfg.IterationDelayMs)
@@ -613,8 +614,8 @@ color_task = #0000ff
 
 	// embedded defaults (not in global or local)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", cfg.ClaudeArgs)
-	assert.Equal(t, "codex", cfg.CodexCommand)
-	assert.Equal(t, "gpt-5.2-codex", cfg.CodexModel)
+	assert.Equal(t, "codex", cfg.SecondOpinionCommand)
+	assert.Equal(t, "gpt-5.2-codex", cfg.SecondOpinionModel)
 
 	// --- verify colors merge chain ---
 	// local override
@@ -631,7 +632,7 @@ color_task = #0000ff
 	assert.Equal(t, "global review first", cfg.ReviewFirstPrompt)
 	// embedded defaults (not in local or global)
 	assert.Contains(t, cfg.ReviewSecondPrompt, "{{GOAL}}", "embedded review_second should be used")
-	assert.Contains(t, cfg.CodexPrompt, "{{CODEX_OUTPUT}}", "embedded codex should be used")
+	assert.Contains(t, cfg.SecondOpinionPrompt, "{{SECOND_OPINION_OUTPUT}}", "embedded second opinion should be used")
 
 	// --- verify agents replace behavior (local agents completely replace global) ---
 	require.Len(t, cfg.CustomAgents, 1, "local agents should replace global entirely")

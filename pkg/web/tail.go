@@ -350,8 +350,8 @@ func normalizePlainSignal(text string) string {
 		return "FAILED"
 	case "REVIEW_DONE":
 		return "REVIEW_DONE"
-	case "CODEX_REVIEW_DONE":
-		return "CODEX_REVIEW_DONE"
+	case "SECOND_OPINION_REVIEW_DONE":
+		return "SECOND_OPINION_REVIEW_DONE"
 	default:
 		return ""
 	}
@@ -366,8 +366,8 @@ func normalizeTokenSignal(rawSignal string) string {
 		return "FAILED"
 	case "REVIEW_DONE":
 		return "REVIEW_DONE"
-	case "CODEX_REVIEW_DONE":
-		return "CODEX_REVIEW_DONE"
+	case "SECOND_OPINION_REVIEW_DONE":
+		return "SECOND_OPINION_REVIEW_DONE"
 	default:
 		return rawSignal
 	}

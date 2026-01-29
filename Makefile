@@ -53,15 +53,15 @@ e2e-review: build
 	@echo ""
 	@echo "Monitor: tail -f /tmp/ralphex-review-test/progress-review.txt"
 
-e2e-codex: build
+e2e-second-opinion: build
 	@./scripts/prep-review-test.sh
 	@cp .bin/ralphex /tmp/ralphex-review-test/.bin/ralphex
 	@echo ""
-	@echo "=== E2E Codex-Only Test Ready ==="
+	@echo "=== E2E Second-Opinion-Only Test Ready ==="
 	@echo "cd /tmp/ralphex-review-test"
-	@echo ".bin/ralphex --codex-only"
+	@echo ".bin/ralphex --second-opinion-only"
 	@echo ""
-	@echo "Monitor: tail -f /tmp/ralphex-review-test/progress-codex.txt"
+	@echo "Monitor: tail -f /tmp/ralphex-review-test/progress-second-opinion.txt"
 
 prep_site:
 	# prepare docs source directory for mkdocs
@@ -81,4 +81,4 @@ prep_site:
 	# copy raw claude assets (not rendered by mkdocs)
 	rm -rf site/site/docs/assets/claude && cp -rv assets/claude site/site/docs/assets/
 
-.PHONY: all build test lint fmt race version e2e-prep e2e-review e2e-codex prep_site
+.PHONY: all build test lint fmt race version e2e-prep e2e-review e2e-second-opinion prep_site

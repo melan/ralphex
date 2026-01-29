@@ -26,8 +26,8 @@
     --phase-task-muted: rgba(74, 222, 128, 0.15);
     --phase-review: #60a5fa;
     --phase-review-muted: rgba(96, 165, 250, 0.15);
-    --phase-codex: #c084fc;
-    --phase-codex-muted: rgba(192, 132, 252, 0.15);
+    --phase-second-opinion: #c084fc;
+    --phase-second-opinion-muted: rgba(192, 132, 252, 0.15);
     --phase-claude-eval: #38bdf8;
 
     /* semantic colors */
@@ -498,10 +498,10 @@ header h1 {
     border-color: var(--phase-review);
 }
 
-.status-badge.codex {
-    background: var(--phase-codex-muted);
-    color: var(--phase-codex);
-    border-color: var(--phase-codex);
+.status-badge.second-opinion {
+    background: var(--phase-second-opinion-muted);
+    color: var(--phase-second-opinion);
+    border-color: var(--phase-second-opinion);
 }
 
 .status-badge.completed {
@@ -687,10 +687,10 @@ header h1 {
     background: var(--phase-review-muted);
 }
 
-.phase-tab[data-phase="codex"].active {
-    color: var(--phase-codex);
-    border-color: var(--phase-codex);
-    background: var(--phase-codex-muted);
+.phase-tab[data-phase="second-opinion"].active {
+    color: var(--phase-second-opinion);
+    border-color: var(--phase-second-opinion);
+    background: var(--phase-second-opinion-muted);
 }
 
 .nav-separator {
@@ -1048,8 +1048,8 @@ header h1 {
     color: var(--phase-review);
 }
 
-.output-line[data-phase="codex"] .content {
-    color: var(--phase-codex);
+.output-line[data-phase="second-opinion"] .content {
+    color: var(--phase-second-opinion);
 }
 
 .output-line[data-phase="claude-eval"] .content {
@@ -1153,10 +1153,10 @@ header h1 {
     border: 1px solid var(--phase-review);
 }
 
-.section-header[data-phase="codex"] summary .section-phase {
-    color: var(--phase-codex);
-    background: var(--phase-codex-muted);
-    border: 1px solid var(--phase-codex);
+.section-header[data-phase="second-opinion"] summary .section-phase {
+    color: var(--phase-second-opinion);
+    background: var(--phase-second-opinion-muted);
+    border: 1px solid var(--phase-second-opinion);
 }
 
 .section-header summary .section-title {

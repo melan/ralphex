@@ -13,18 +13,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// mockCodexRunner implements CodexRunner for testing.
-type mockCodexRunner struct {
-	runFunc func(ctx context.Context, name string, args ...string) (CodexStreams, func() error, error)
+// mockSecondOpinionRunner implements SecondOpinionRunner for testing.
+type mockSecondOpinionRunner struct {
+	runFunc func(ctx context.Context, name string, args ...string) (SecondOpinionStreams, func() error, error)
 }
 
-func (m *mockCodexRunner) Run(ctx context.Context, name string, args ...string) (CodexStreams, func() error, error) {
+func (m *mockSecondOpinionRunner) Run(ctx context.Context, name string, args ...string) (SecondOpinionStreams, func() error, error) {
 	return m.runFunc(ctx, name, args...)
 }
 
-// mockStreams creates CodexStreams from stderr and stdout content.
-func mockStreams(stderr, stdout string) CodexStreams {
-	return CodexStreams{
+// mockStreams creates SecondOpinionStreams from stderr and stdout content.
+func mockStreams(stderr, stdout string) SecondOpinionStreams {
+	return SecondOpinionStreams{
 		Stderr: strings.NewReader(stderr),
 		Stdout: strings.NewReader(stdout),
 	}
@@ -40,29 +40,29 @@ func mockWaitError(err error) func() error {
 	return func() error { return err }
 }
 
-func TestCodexExecutor_Run_Success(t *testing.T) {
+func TestSecondOpinionExecutor_Run_Success(t *testing.T) {
 	// stdout contains the actual response (captured in Result.Output)
 	// stderr contains progress info (streamed to OutputHandler)
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			stderr := "--------\nmodel: gpt-5\n--------\n**Analyzing...**\n"
-			stdout := "Analysis complete: no issues found.\n<<<RALPHEX:CODEX_REVIEW_DONE>>>"
+			stdout := "Analysis complete: no issues found.\n<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>"
 			return mockStreams(stderr, stdout), mockWait(), nil
 		},
 	}
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 
 	result := e.Run(context.Background(), "analyze code")
 
 	require.NoError(t, result.Error)
 	assert.Contains(t, result.Output, "Analysis complete")
-	assert.Equal(t, "<<<RALPHEX:CODEX_REVIEW_DONE>>>", result.Signal)
+	assert.Equal(t, "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>", result.Signal)
 }
 
-func TestCodexExecutor_Run_StreamsStderr(t *testing.T) {
+func TestSecondOpinionExecutor_Run_StreamsStderr(t *testing.T) {
 	// stderr contains header block and bold summaries for progress display
 	stderr := `--------
-OpenAI Codex v1.2.3
+OpenAI second opinion v1.2.3
 model: gpt-5
 workdir: /tmp/test
 sandbox: read-only
@@ -73,17 +73,17 @@ More thinking
 **Details: processing...**
 Even more noise`
 
-	stdout := `Final response from codex.
-<<<RALPHEX:CODEX_REVIEW_DONE>>>`
+	stdout := `Final response from second opinion.
+<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>`
 
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			return mockStreams(stderr, stdout), mockWait(), nil
 		},
 	}
 
 	var streamedLines []string
-	e := &CodexExecutor{
+	e := &SecondOpinionExecutor{
 		runner:        mock,
 		OutputHandler: func(text string) { streamedLines = append(streamedLines, strings.TrimSuffix(text, "\n")) },
 	}
@@ -94,7 +94,7 @@ Even more noise`
 
 	// verify header block is shown (between first two "--------" separators)
 	assert.Contains(t, streamedLines, "--------", "separator should be shown")
-	assert.Contains(t, streamedLines, "OpenAI Codex v1.2.3", "header content should be shown")
+	assert.Contains(t, streamedLines, "OpenAI second opinion v1.2.3", "header content should be shown")
 	assert.Contains(t, streamedLines, "model: gpt-5", "header content should be shown")
 	assert.Contains(t, streamedLines, "sandbox: read-only", "header content should be shown")
 
@@ -110,22 +110,22 @@ Even more noise`
 	}
 
 	// verify Result.Output contains stdout (the actual response)
-	assert.Contains(t, result.Output, "Final response from codex")
-	assert.Equal(t, "<<<RALPHEX:CODEX_REVIEW_DONE>>>", result.Signal)
+	assert.Contains(t, result.Output, "Final response from second opinion")
+	assert.Equal(t, "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>", result.Signal)
 }
 
-func TestCodexExecutor_Run_StdoutIsResult(t *testing.T) {
+func TestSecondOpinionExecutor_Run_StdoutIsResult(t *testing.T) {
 	// verify that Result.Output contains stdout content, not stderr
 	stderr := "--------\nheader\n--------\n**progress**\nthinking noise\n"
-	stdout := "This is the actual answer from codex."
+	stdout := "This is the actual answer from SecondOpinion."
 
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			return mockStreams(stderr, stdout), mockWait(), nil
 		},
 	}
 
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 	result := e.Run(context.Background(), "analyze code")
 
 	require.NoError(t, result.Error)
@@ -134,61 +134,61 @@ func TestCodexExecutor_Run_StdoutIsResult(t *testing.T) {
 	assert.NotContains(t, result.Output, "thinking noise", "stderr content should not be in Result.Output")
 }
 
-func TestCodexExecutor_Run_StartError(t *testing.T) {
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
-			return CodexStreams{}, nil, errors.New("command not found")
+func TestSecondOpinionExecutor_Run_StartError(t *testing.T) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
+			return SecondOpinionStreams{}, nil, errors.New("command not found")
 		},
 	}
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 
 	result := e.Run(context.Background(), "analyze code")
 
 	require.Error(t, result.Error)
-	assert.Contains(t, result.Error.Error(), "start codex")
+	assert.Contains(t, result.Error.Error(), "start second opinion")
 	assert.Contains(t, result.Error.Error(), "command not found")
 }
 
-func TestCodexExecutor_Run_WaitError(t *testing.T) {
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+func TestSecondOpinionExecutor_Run_WaitError(t *testing.T) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			return mockStreams("", "partial output"), mockWaitError(errors.New("exit 1")), nil
 		},
 	}
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 
 	result := e.Run(context.Background(), "analyze code")
 
 	require.Error(t, result.Error)
-	assert.Contains(t, result.Error.Error(), "codex exited with error")
+	assert.Contains(t, result.Error.Error(), "second opinion exited with error")
 	assert.Equal(t, "partial output", result.Output)
 }
 
-func TestCodexExecutor_Run_ContextCanceled(t *testing.T) {
+func TestSecondOpinionExecutor_Run_ContextCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			return mockStreams("", ""), mockWaitError(context.Canceled), nil
 		},
 	}
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 
 	result := e.Run(ctx, "analyze code")
 
 	require.ErrorIs(t, result.Error, context.Canceled)
 }
 
-func TestCodexExecutor_Run_DefaultSettings(t *testing.T) {
+func TestSecondOpinionExecutor_Run_DefaultSettings(t *testing.T) {
 	var capturedArgs []string
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, name string, args ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, name string, args ...string) (SecondOpinionStreams, func() error, error) {
 			capturedArgs = args
 			return mockStreams("", "result"), mockWait(), nil
 		},
 	}
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 
 	result := e.Run(context.Background(), "test prompt")
 
@@ -202,19 +202,19 @@ func TestCodexExecutor_Run_DefaultSettings(t *testing.T) {
 	assert.Contains(t, argsStr, "--sandbox read-only")
 }
 
-func TestCodexExecutor_Run_CustomSettings(t *testing.T) {
+func TestSecondOpinionExecutor_Run_CustomSettings(t *testing.T) {
 	var capturedCmd string
 	var capturedArgs []string
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, name string, args ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, name string, args ...string) (SecondOpinionStreams, func() error, error) {
 			capturedCmd = name
 			capturedArgs = args
 			return mockStreams("", "result"), mockWait(), nil
 		},
 	}
-	e := &CodexExecutor{
+	e := &SecondOpinionExecutor{
 		runner:          mock,
-		Command:         "custom-codex",
+		Command:         "custom-SecondOpinion",
 		Model:           "gpt-4o",
 		ReasoningEffort: "medium",
 		TimeoutMs:       1000,
@@ -225,7 +225,7 @@ func TestCodexExecutor_Run_CustomSettings(t *testing.T) {
 	result := e.Run(context.Background(), "test")
 
 	require.NoError(t, result.Error)
-	assert.Equal(t, "custom-codex", capturedCmd)
+	assert.Equal(t, "custom-SecondOpinion", capturedCmd)
 
 	// verify custom settings
 	assert.Equal(t, "exec", capturedArgs[0])
@@ -238,8 +238,8 @@ func TestCodexExecutor_Run_CustomSettings(t *testing.T) {
 	assert.Contains(t, argsStr, `project_doc="/path/to/doc.md"`)
 }
 
-func TestCodexExecutor_shouldDisplay_headerBlock(t *testing.T) {
-	e := &CodexExecutor{}
+func TestSecondOpinionExecutor_shouldDisplay_headerBlock(t *testing.T) {
+	e := &SecondOpinionExecutor{}
 
 	tests := []struct {
 		name       string
@@ -251,13 +251,13 @@ func TestCodexExecutor_shouldDisplay_headerBlock(t *testing.T) {
 			name: "header block between separators",
 			lines: []string{
 				"--------",
-				"OpenAI Codex v1.2.3",
+				"OpenAI SecondOpinion v1.2.3",
 				"model: gpt-5",
 				"workdir: /tmp/test",
 				"--------",
 				"noise after header",
 			},
-			wantShown:  []string{"--------", "OpenAI Codex v1.2.3", "model: gpt-5", "workdir: /tmp/test", "--------"},
+			wantShown:  []string{"--------", "OpenAI SecondOpinion v1.2.3", "model: gpt-5", "workdir: /tmp/test", "--------"},
 			wantHidden: []string{"noise after header"},
 		},
 		{
@@ -276,7 +276,7 @@ func TestCodexExecutor_shouldDisplay_headerBlock(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			state := &codexFilterState{}
+			state := &secondOpinionFilterState{}
 			var shown []string
 			for _, line := range tc.lines {
 				if ok, out := e.shouldDisplay(line, state); ok {
@@ -306,34 +306,34 @@ func TestCodexExecutor_shouldDisplay_headerBlock(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_shouldDisplay_boldSummaries(t *testing.T) {
-	e := &CodexExecutor{}
+func TestSecondOpinionExecutor_shouldDisplay_boldSummaries(t *testing.T) {
+	e := &SecondOpinionExecutor{}
 
 	tests := []struct {
 		name    string
 		line    string
-		state   *codexFilterState
+		state   *secondOpinionFilterState
 		wantOk  bool
 		wantOut string
 	}{
 		{
 			name:    "bold shown after header",
 			line:    "**Summary: Found issues**",
-			state:   &codexFilterState{headerCount: 2},
+			state:   &secondOpinionFilterState{headerCount: 2},
 			wantOk:  true,
 			wantOut: "Summary: Found issues",
 		},
 		{
 			name:    "bold shown before header ends",
 			line:    "**Progress...**",
-			state:   &codexFilterState{headerCount: 0},
+			state:   &secondOpinionFilterState{headerCount: 0},
 			wantOk:  true,
 			wantOut: "Progress...",
 		},
 		{
 			name:    "non-bold filtered after header",
 			line:    "Some random noise",
-			state:   &codexFilterState{headerCount: 2},
+			state:   &secondOpinionFilterState{headerCount: 2},
 			wantOk:  false,
 			wantOut: "",
 		},
@@ -348,9 +348,9 @@ func TestCodexExecutor_shouldDisplay_boldSummaries(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_shouldDisplay_emptyAndWhitespace(t *testing.T) {
-	e := &CodexExecutor{}
-	state := &codexFilterState{headerCount: 1}
+func TestSecondOpinionExecutor_shouldDisplay_emptyAndWhitespace(t *testing.T) {
+	e := &SecondOpinionExecutor{}
+	state := &secondOpinionFilterState{headerCount: 1}
 
 	tests := []struct {
 		line   string
@@ -370,7 +370,7 @@ func TestCodexExecutor_shouldDisplay_emptyAndWhitespace(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_stripBold(t *testing.T) {
+func TestSecondOpinionExecutor_stripBold(t *testing.T) {
 	tests := []struct {
 		name  string
 		input string
@@ -384,7 +384,7 @@ func TestCodexExecutor_stripBold(t *testing.T) {
 		{"empty bold", "**** empty", " empty"},
 	}
 
-	e := &CodexExecutor{}
+	e := &SecondOpinionExecutor{}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := e.stripBold(tc.input)
@@ -393,22 +393,22 @@ func TestCodexExecutor_stripBold(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_Run_NoOutputHandler(t *testing.T) {
+func TestSecondOpinionExecutor_Run_NoOutputHandler(t *testing.T) {
 	// verify run works without output handler
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			return mockStreams("**progress**", "actual output"), mockWait(), nil
 		},
 	}
 
-	e := &CodexExecutor{runner: mock, OutputHandler: nil}
+	e := &SecondOpinionExecutor{runner: mock, OutputHandler: nil}
 	result := e.Run(context.Background(), "analyze code")
 
 	require.NoError(t, result.Error)
 	assert.Equal(t, "actual output", result.Output)
 }
 
-func TestCodexExecutor_processStderr_contextCancellation(t *testing.T) {
+func TestSecondOpinionExecutor_processStderr_contextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// create a reader that provides one line, then context is canceled
@@ -421,7 +421,7 @@ func TestCodexExecutor_processStderr_contextCancellation(t *testing.T) {
 		pw.Close()
 	}()
 
-	e := &CodexExecutor{}
+	e := &SecondOpinionExecutor{}
 	err := e.processStderr(ctx, pr)
 
 	// should return context.Canceled or nil (depending on timing)
@@ -430,9 +430,9 @@ func TestCodexExecutor_processStderr_contextCancellation(t *testing.T) {
 	}
 }
 
-func TestExecCodexRunner_Run(t *testing.T) {
+func TestExecSecondOpinionRunner_Run(t *testing.T) {
 	// test the real runner with a simple command
-	runner := &execCodexRunner{}
+	runner := &execSecondOpinionRunner{}
 
 	// use echo which writes to stdout
 	streams, wait, err := runner.Run(context.Background(), "echo", "hello")
@@ -452,8 +452,8 @@ func TestExecCodexRunner_Run(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestExecCodexRunner_Run_CommandNotFound(t *testing.T) {
-	runner := &execCodexRunner{}
+func TestExecSecondOpinionRunner_Run_CommandNotFound(t *testing.T) {
+	runner := &execSecondOpinionRunner{}
 
 	// use a command that doesn't exist
 	streams, wait, err := runner.Run(context.Background(), "nonexistent-command-12345")
@@ -469,8 +469,8 @@ func TestExecCodexRunner_Run_CommandNotFound(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_readStdout(t *testing.T) {
-	e := &CodexExecutor{}
+func TestSecondOpinionExecutor_readStdout(t *testing.T) {
+	e := &SecondOpinionExecutor{}
 
 	content := "This is the stdout content\nWith multiple lines\n"
 	result, err := e.readStdout(strings.NewReader(content))
@@ -488,8 +488,8 @@ func (r *failingReader) Read(_ []byte) (int, error) {
 	return 0, r.err
 }
 
-func TestCodexExecutor_processStderr_readError(t *testing.T) {
-	e := &CodexExecutor{}
+func TestSecondOpinionExecutor_processStderr_readError(t *testing.T) {
+	e := &SecondOpinionExecutor{}
 	errReader := &failingReader{err: errors.New("read failed")}
 
 	err := e.processStderr(context.Background(), errReader)
@@ -498,8 +498,8 @@ func TestCodexExecutor_processStderr_readError(t *testing.T) {
 	assert.Contains(t, err.Error(), "read stderr")
 }
 
-func TestCodexExecutor_readStdout_error(t *testing.T) {
-	e := &CodexExecutor{}
+func TestSecondOpinionExecutor_readStdout_error(t *testing.T) {
+	e := &SecondOpinionExecutor{}
 	errReader := &failingReader{err: errors.New("read failed")}
 
 	_, err := e.readStdout(errReader)
@@ -508,17 +508,17 @@ func TestCodexExecutor_readStdout_error(t *testing.T) {
 	assert.Contains(t, err.Error(), "read stdout")
 }
 
-func TestCodexExecutor_Run_ErrorPriority(t *testing.T) {
+func TestSecondOpinionExecutor_Run_ErrorPriority(t *testing.T) {
 	// stderr error should take priority over wait error
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
-			return CodexStreams{
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
+			return SecondOpinionStreams{
 				Stderr: &failingReader{err: errors.New("stderr failed")},
 				Stdout: strings.NewReader("output"),
 			}, mockWaitError(errors.New("wait failed")), nil
 		},
 	}
-	e := &CodexExecutor{runner: mock}
+	e := &SecondOpinionExecutor{runner: mock}
 
 	result := e.Run(context.Background(), "test")
 
@@ -526,8 +526,8 @@ func TestCodexExecutor_Run_ErrorPriority(t *testing.T) {
 	assert.Contains(t, result.Error.Error(), "stderr")
 }
 
-func TestCodexExecutor_shouldDisplay_deduplication(t *testing.T) {
-	e := &CodexExecutor{}
+func TestSecondOpinionExecutor_shouldDisplay_deduplication(t *testing.T) {
+	e := &SecondOpinionExecutor{}
 
 	tests := []struct {
 		name       string
@@ -579,7 +579,7 @@ func TestCodexExecutor_shouldDisplay_deduplication(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			state := &codexFilterState{}
+			state := &secondOpinionFilterState{}
 			var shown []string
 			for _, line := range tc.lines {
 				if ok, out := e.shouldDisplay(line, state); ok {
@@ -609,7 +609,7 @@ func TestCodexExecutor_shouldDisplay_deduplication(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_processStderr_largeLines(t *testing.T) {
+func TestSecondOpinionExecutor_processStderr_largeLines(t *testing.T) {
 	// test that stderr lines larger than 64KB (default bufio.Scanner limit) are handled
 	// this was the "token too long" bug fix
 
@@ -629,7 +629,7 @@ func TestCodexExecutor_processStderr_largeLines(t *testing.T) {
 			stderr := "--------\n" + largeContent + "\n--------\n"
 
 			var shown []string
-			e := &CodexExecutor{
+			e := &SecondOpinionExecutor{
 				OutputHandler: func(text string) {
 					shown = append(shown, strings.TrimSuffix(text, "\n"))
 				},
@@ -643,20 +643,20 @@ func TestCodexExecutor_processStderr_largeLines(t *testing.T) {
 	}
 }
 
-func TestCodexExecutor_Run_largeOutput(t *testing.T) {
+func TestSecondOpinionExecutor_Run_largeOutput(t *testing.T) {
 	// test end-to-end with large stderr and stdout
 	largeStderr := strings.Repeat("x", 200*1024) // 200KB
 	largeStdout := strings.Repeat("y", 500*1024) // 500KB
 
-	mock := &mockCodexRunner{
-		runFunc: func(_ context.Context, _ string, _ ...string) (CodexStreams, func() error, error) {
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
 			stderr := "--------\n" + largeStderr + "\n--------\n"
 			return mockStreams(stderr, largeStdout), mockWait(), nil
 		},
 	}
 
 	var captured []string
-	e := &CodexExecutor{
+	e := &SecondOpinionExecutor{
 		runner:        mock,
 		OutputHandler: func(text string) { captured = append(captured, text) },
 	}

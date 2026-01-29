@@ -76,15 +76,15 @@ func TestRunner_buildSecondReviewPrompt(t *testing.T) {
 	})
 }
 
-func TestRunner_buildCodexEvaluationPrompt(t *testing.T) {
+func TestRunner_buildSecondOpinionEvaluationPrompt(t *testing.T) {
 	findings := "Issue 1: Missing error check in foo.go:42"
 
 	r := &Runner{cfg: Config{AppConfig: testAppConfig(t)}, log: newMockLogger("")}
-	prompt := r.buildCodexEvaluationPrompt(findings)
+	prompt := r.buildSecondOpinionEvaluationPrompt(findings)
 
 	assert.Contains(t, prompt, findings)
-	assert.Contains(t, prompt, "<<<RALPHEX:CODEX_REVIEW_DONE>>>")
-	assert.Contains(t, prompt, "Codex (GPT-5.2)")
+	assert.Contains(t, prompt, "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>")
+	assert.Contains(t, prompt, "Second opinion (GPT-5.2)")
 	assert.Contains(t, prompt, "Valid issues")
 	assert.Contains(t, prompt, "Invalid/irrelevant issues")
 }
@@ -131,14 +131,14 @@ func TestRunner_buildSecondReviewPrompt_CustomPrompt(t *testing.T) {
 	assert.Equal(t, "Custom second review for implementation of plan at docs/plans/test.md", prompt)
 }
 
-func TestRunner_buildCodexEvaluationPrompt_CustomPrompt(t *testing.T) {
+func TestRunner_buildSecondOpinionEvaluationPrompt_CustomPrompt(t *testing.T) {
 	appCfg := &config.Config{
-		CodexPrompt: "Custom codex evaluation with output: {{CODEX_OUTPUT}} for {{GOAL}}",
+		SecondOpinionPrompt: "Custom second opinion evaluation with output: {{SECOND_OPINION_OUTPUT}} for {{GOAL}}",
 	}
 	r := &Runner{cfg: Config{PlanFile: "docs/plans/test.md", AppConfig: appCfg}}
-	prompt := r.buildCodexEvaluationPrompt("found bug in main.go")
+	prompt := r.buildSecondOpinionEvaluationPrompt("found bug in main.go")
 
-	assert.Equal(t, "Custom codex evaluation with output: found bug in main.go for implementation of plan at docs/plans/test.md", prompt)
+	assert.Equal(t, "Custom second opinion evaluation with output: found bug in main.go for implementation of plan at docs/plans/test.md", prompt)
 }
 
 func TestRunner_replacePromptVariables(t *testing.T) {

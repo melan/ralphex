@@ -498,7 +498,7 @@ Started: 2026-01-22 10:00:00
 		dir := t.TempDir()
 		path := filepath.Join(dir, "progress-review.txt")
 
-		// content with review and codex sections (non-task)
+		// content with review and second opinion sections (non-task)
 		content := `# Ralphex Progress Log
 Plan: docs/plan.md
 Branch: main
@@ -508,8 +508,8 @@ Started: 2026-01-22 10:00:00
 
 --- Review ---
 [26-01-22 10:00:01] reviewing code
---- Codex Review ---
-[26-01-22 10:00:02] codex analyzing
+--- Second Opinion Review ---
+[26-01-22 10:00:02] second opinion analyzing
 --- Claude Eval ---
 [26-01-22 10:00:03] claude evaluating
 `
@@ -721,15 +721,15 @@ func TestSessionManager_RefreshStates(t *testing.T) {
 
 func testColors() *progress.Colors {
 	return progress.NewColors(config.ColorConfig{
-		Task:       "0,255,0",
-		Review:     "0,255,255",
-		Codex:      "255,0,255",
-		ClaudeEval: "100,200,255",
-		Warn:       "255,255,0",
-		Error:      "255,0,0",
-		Signal:     "255,100,100",
-		Timestamp:  "138,138,138",
-		Info:       "180,180,180",
+		Task:          "0,255,0",
+		Review:        "0,255,255",
+		SecondOpinion: "255,0,255",
+		ClaudeEval:    "100,200,255",
+		Warn:          "255,255,0",
+		Error:         "255,0,0",
+		Signal:        "255,100,100",
+		Timestamp:     "138,138,138",
+		Info:          "180,180,180",
 	})
 }
 

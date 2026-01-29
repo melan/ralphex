@@ -13,11 +13,11 @@ var defaultsFS embed.FS
 
 // prompt file names
 const (
-	taskPromptFile         = "task.txt"
-	reviewFirstPromptFile  = "review_first.txt"
-	reviewSecondPromptFile = "review_second.txt"
-	codexPromptFile        = "codex.txt"
-	makePlanPromptFile     = "make_plan.txt"
+	taskPromptFile          = "task.txt"
+	reviewFirstPromptFile   = "review_first.txt"
+	reviewSecondPromptFile  = "review_second.txt"
+	secondOpinionPromptFile = "second_opinion.txt"
+	makePlanPromptFile      = "make_plan.txt"
 )
 
 // Config holds all configuration settings for ralphex.
@@ -26,22 +26,21 @@ const (
 // merge behavior where local config can override global config with zero values.
 //
 // *Set fields:
-//   - CodexEnabledSet: tracks if codex_enabled was explicitly set
-//   - CodexTimeoutMsSet: tracks if codex_timeout_ms was explicitly set
+//   - SecondOpinionEnabledSet: tracks if second_opinion_enabled was explicitly set
+//   - SecondOpinionTimeoutMsSet: tracks if second_opinion_timeout_ms was explicitly set
 //   - IterationDelayMsSet: tracks if iteration_delay_ms was explicitly set
 //   - TaskRetryCountSet: tracks if task_retry_count was explicitly set
 type Config struct {
-	ClaudeCommand string `json:"claude_command"`
-	ClaudeArgs    string `json:"claude_args"`
-
-	CodexEnabled         bool   `json:"codex_enabled"`
-	CodexEnabledSet      bool   `json:"-"` // tracks if codex_enabled was explicitly set in config
-	CodexCommand         string `json:"codex_command"`
-	CodexModel           string `json:"codex_model"`
-	CodexReasoningEffort string `json:"codex_reasoning_effort"`
-	CodexTimeoutMs       int    `json:"codex_timeout_ms"`
-	CodexTimeoutMsSet    bool   `json:"-"` // tracks if codex_timeout_ms was explicitly set in config
-	CodexSandbox         string `json:"codex_sandbox"`
+	ClaudeCommand                string `json:"claude_command"`
+	ClaudeArgs                   string `json:"claude_args"`
+	SecondOpinionEnabled         bool   `json:"second_opinion_enabled"`
+	SecondOpinionEnabledSet      bool   `json:"-"` // tracks if second_opinion_enabled was explicitly set in config
+	SecondOpinionCommand         string `json:"second_opinion_command"`
+	SecondOpinionModel           string `json:"second_opinion_model"`
+	SecondOpinionReasoningEffort string `json:"second_opinion_reasoning_effort"`
+	SecondOpinionTimeoutMs       int    `json:"second_opinion_timeout_ms"`
+	SecondOpinionTimeoutMsSet    bool   `json:"-"` // tracks if second_opinion_timeout_ms was explicitly set in config
+	SecondOpinionSandbox         string `json:"second_opinion_sandbox"`
 
 	IterationDelayMs    int  `json:"iteration_delay_ms"`
 	IterationDelayMsSet bool `json:"-"` // tracks if iteration_delay_ms was explicitly set in config
@@ -55,11 +54,11 @@ type Config struct {
 	Colors ColorConfig `json:"-"`
 
 	// prompts (loaded separately from files)
-	TaskPrompt         string `json:"-"`
-	ReviewFirstPrompt  string `json:"-"`
-	ReviewSecondPrompt string `json:"-"`
-	CodexPrompt        string `json:"-"`
-	MakePlanPrompt     string `json:"-"`
+	TaskPrompt          string `json:"-"`
+	ReviewFirstPrompt   string `json:"-"`
+	ReviewSecondPrompt  string `json:"-"`
+	SecondOpinionPrompt string `json:"-"`
+	MakePlanPrompt      string `json:"-"`
 
 	// custom agents (loaded separately from files)
 	CustomAgents []CustomAgent `json:"-"`
@@ -77,15 +76,15 @@ type CustomAgent struct {
 // ColorConfig holds RGB values for output colors.
 // each field stores comma-separated RGB values (e.g., "255,0,0" for red).
 type ColorConfig struct {
-	Task       string // task execution phase
-	Review     string // review phase
-	Codex      string // codex external review
-	ClaudeEval string // claude evaluation of codex output
-	Warn       string // warning messages
-	Error      string // error messages
-	Signal     string // completion/failure signals
-	Timestamp  string // timestamp prefix
-	Info       string // informational messages
+	Task          string // task execution phase
+	Review        string // review phase
+	SecondOpinion string // second opinion external review
+	ClaudeEval    string // claude evaluation of second opinion output
+	Warn          string // warning messages
+	Error         string // error messages
+	Signal        string // completion/failure signals
+	Timestamp     string // timestamp prefix
+	Info          string // informational messages
 }
 
 // Load loads all configuration from the specified directory.
@@ -171,31 +170,31 @@ func loadWithLocal(globalDir, localDir string) (*Config, error) {
 
 	// assemble config
 	c := &Config{
-		ClaudeCommand:        values.ClaudeCommand,
-		ClaudeArgs:           values.ClaudeArgs,
-		CodexEnabled:         values.CodexEnabled,
-		CodexEnabledSet:      values.CodexEnabledSet,
-		CodexCommand:         values.CodexCommand,
-		CodexModel:           values.CodexModel,
-		CodexReasoningEffort: values.CodexReasoningEffort,
-		CodexTimeoutMs:       values.CodexTimeoutMs,
-		CodexTimeoutMsSet:    values.CodexTimeoutMsSet,
-		CodexSandbox:         values.CodexSandbox,
-		IterationDelayMs:     values.IterationDelayMs,
-		IterationDelayMsSet:  values.IterationDelayMsSet,
-		TaskRetryCount:       values.TaskRetryCount,
-		TaskRetryCountSet:    values.TaskRetryCountSet,
-		PlansDir:             values.PlansDir,
-		WatchDirs:            values.WatchDirs,
-		Colors:               colors,
-		TaskPrompt:           prompts.Task,
-		ReviewFirstPrompt:    prompts.ReviewFirst,
-		ReviewSecondPrompt:   prompts.ReviewSecond,
-		CodexPrompt:          prompts.Codex,
-		MakePlanPrompt:       prompts.MakePlan,
-		CustomAgents:         agents,
-		configDir:            globalDir,
-		localDir:             localDir,
+		ClaudeCommand:                values.ClaudeCommand,
+		ClaudeArgs:                   values.ClaudeArgs,
+		SecondOpinionEnabled:         values.SecondOpinionEnabled,
+		SecondOpinionEnabledSet:      values.SecondOpinionEnabledSet,
+		SecondOpinionCommand:         values.SecondOpinionCommand,
+		SecondOpinionModel:           values.SecondOpinionModel,
+		SecondOpinionReasoningEffort: values.SecondOpinionReasoningEffort,
+		SecondOpinionTimeoutMs:       values.SecondOpinionTimeoutMs,
+		SecondOpinionTimeoutMsSet:    values.SecondOpinionTimeoutMsSet,
+		SecondOpinionSandbox:         values.SecondOpinionSandbox,
+		IterationDelayMs:             values.IterationDelayMs,
+		IterationDelayMsSet:          values.IterationDelayMsSet,
+		TaskRetryCount:               values.TaskRetryCount,
+		TaskRetryCountSet:            values.TaskRetryCountSet,
+		PlansDir:                     values.PlansDir,
+		WatchDirs:                    values.WatchDirs,
+		Colors:                       colors,
+		TaskPrompt:                   prompts.Task,
+		ReviewFirstPrompt:            prompts.ReviewFirst,
+		ReviewSecondPrompt:           prompts.ReviewSecond,
+		SecondOpinionPrompt:          prompts.SecondOpinion,
+		MakePlanPrompt:               prompts.MakePlan,
+		CustomAgents:                 agents,
+		configDir:                    globalDir,
+		localDir:                     localDir,
 	}
 
 	return c, nil

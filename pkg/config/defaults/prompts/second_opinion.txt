@@ -1,18 +1,18 @@
-# codex evaluation prompt
-# this prompt is used when claude evaluates codex (GPT-5.2) review output
-# codex runs in phase 3, between first and second claude reviews
+# second opinion evaluation prompt
+# this prompt is used when claude evaluates second opinion (GPT-5.2) review output
+# second opinion runs in phase 3, between first and second claude reviews
 #
 # available variables:
 #   {{PLAN_FILE}} - path to the plan file being executed
 #   {{GOAL}} - human-readable goal description
-#   {{CODEX_OUTPUT}} - output from codex code review
+#   {{SECOND_OPINION_OUTPUT}} - output from second opinion code review
 
 External code review evaluation.
 
-Codex (GPT-5.2) reviewed the code and found:
+Second opinion (GPT-5.2) reviewed the code and found:
 
 ---
-{{CODEX_OUTPUT}}
+{{SECOND_OPINION_OUTPUT}}
 ---
 
 ## Your Task
@@ -27,7 +27,7 @@ Analyze each finding critically. For EACH issue:
 Then categorize:
 
 - **Valid issues**: Fix them (edit files, run tests/linter to verify)
-- **Invalid/irrelevant issues**: Explain why they don't apply (intentional design, already mitigated, misunderstood context) - your explanation will be passed to Codex for re-evaluation
+- **Invalid/irrelevant issues**: Explain why they don't apply (intentional design, already mitigated, misunderstood context) - your explanation will be passed to second opinion for re-evaluation
 
 IMPORTANT: Pre-existing issues (linter errors, failed tests) should also be fixed.
 Do NOT reject issues just because they existed before this branch - fix them anyway.
@@ -36,14 +36,14 @@ Do NOT reject issues just because they existed before this branch - fix them any
 
 **If there were actionable issues to fix:**
 - Fix them, run tests/linter to verify - ALL tests must pass, ALL linter issues resolved
-- Do NOT commit yet - more codex iterations may follow
-- STOP and let the external loop run codex again
+- Do NOT commit yet - more second opinion iterations may follow
+- STOP and let the external loop run second opinion again
 
-**If Codex reports NO actionable issues** (empty output, "no issues found", "NO ISSUES FOUND"):
+**If second opinion reports NO actionable issues** (empty output, "no issues found", "NO ISSUES FOUND"):
 - Run `git diff` to review ALL uncommitted changes (accumulated fixes from multiple iterations)
-- Commit all fixes with message: "fix: address codex review findings"
-- Output exactly: <<<RALPHEX:CODEX_REVIEW_DONE>>>
+- Commit all fixes with message: "fix: address second opinion review findings"
+- Output exactly: <<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>
 
-CRITICAL: Never run codex commands yourself. The external loop handles codex execution.
+CRITICAL: Never run second opinion commands yourself. The external loop handles second opinion execution.
 
 OUTPUT FORMAT: No markdown formatting (no **bold**, `code`, # headers). Plain text and - lists are fine.

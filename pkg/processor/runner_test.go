@@ -58,9 +58,9 @@ func newMockLogger(path string) *mocks.LoggerMock {
 func TestRunner_Run_UnknownMode(t *testing.T) {
 	log := newMockLogger("")
 	claude := newMockExecutor(nil)
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
-	r := processor.NewWithExecutors(processor.Config{Mode: "invalid"}, log, claude, codex)
+	r := processor.NewWithExecutors(processor.Config{Mode: "invalid"}, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
@@ -70,9 +70,9 @@ func TestRunner_Run_UnknownMode(t *testing.T) {
 func TestRunner_RunFull_NoPlanFile(t *testing.T) {
 	log := newMockLogger("")
 	claude := newMockExecutor(nil)
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
-	r := processor.NewWithExecutors(processor.Config{Mode: processor.ModeFull}, log, claude, codex)
+	r := processor.NewWithExecutors(processor.Config{Mode: processor.ModeFull}, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
@@ -89,23 +89,23 @@ func TestRunner_RunFull_Success(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Output: "task done", Signal: processor.SignalCompleted},    // task phase completes
 		{Output: "review done", Signal: processor.SignalReviewDone}, // first review
-		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-codex review loop
-		{Output: "done", Signal: processor.SignalCodexDone},         // codex evaluation
-		{Output: "review done", Signal: processor.SignalReviewDone}, // post-codex review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-second opinion review loop
+		{Output: "done", Signal: processor.SignalSecondOpinionDone}, // second opinion evaluation
+		{Output: "review done", Signal: processor.SignalReviewDone}, // post-second opinion review loop
 	})
-	codex := newMockExecutor([]executor.Result{
-		{Output: "found issue in foo.go"}, // codex finds issues
+	secondOpinion := newMockExecutor([]executor.Result{
+		{Output: "found issue in foo.go"}, // second opinion finds issues
 	})
 
-	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 50, CodexEnabled: true, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.NoError(t, err)
-	assert.Len(t, codex.RunCalls(), 1)
+	assert.Len(t, secondOpinion.RunCalls(), 1)
 }
 
-func TestRunner_RunFull_NoCodexFindings(t *testing.T) {
+func TestRunner_RunFull_NoSecondOpinionFindings(t *testing.T) {
 	tmpDir := t.TempDir()
 	planFile := filepath.Join(tmpDir, "plan.md")
 	require.NoError(t, os.WriteFile(planFile, []byte("# Plan\n- [x] Task 1"), 0o600))
@@ -114,15 +114,15 @@ func TestRunner_RunFull_NoCodexFindings(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Output: "task done", Signal: processor.SignalCompleted},
 		{Output: "review done", Signal: processor.SignalReviewDone}, // first review
-		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-codex review loop
-		{Output: "review done", Signal: processor.SignalReviewDone}, // post-codex review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-second opinion review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // post-second opinion review loop
 	})
-	codex := newMockExecutor([]executor.Result{
-		{Output: ""}, // codex finds nothing
+	secondOpinion := newMockExecutor([]executor.Result{
+		{Output: ""}, // second opinion finds nothing
 	})
 
-	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 50, CodexEnabled: true, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.NoError(t, err)
@@ -132,69 +132,69 @@ func TestRunner_RunReviewOnly_Success(t *testing.T) {
 	log := newMockLogger("progress.txt")
 	claude := newMockExecutor([]executor.Result{
 		{Output: "review done", Signal: processor.SignalReviewDone}, // first review
-		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-codex review loop
-		{Output: "done", Signal: processor.SignalCodexDone},         // codex evaluation
-		{Output: "review done", Signal: processor.SignalReviewDone}, // post-codex review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-second opinion review loop
+		{Output: "done", Signal: processor.SignalSecondOpinionDone}, // second opinion evaluation
+		{Output: "review done", Signal: processor.SignalReviewDone}, // post-second opinion review loop
 	})
-	codex := newMockExecutor([]executor.Result{
+	secondOpinion := newMockExecutor([]executor.Result{
 		{Output: "found issue"},
 	})
 
-	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, CodexEnabled: true, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.NoError(t, err)
-	assert.Len(t, codex.RunCalls(), 1)
+	assert.Len(t, secondOpinion.RunCalls(), 1)
 }
 
-func TestRunner_RunCodexOnly_Success(t *testing.T) {
+func TestRunner_RunSecondOpinionOnly_Success(t *testing.T) {
 	log := newMockLogger("progress.txt")
 	claude := newMockExecutor([]executor.Result{
-		{Output: "done", Signal: processor.SignalCodexDone},         // codex evaluation
-		{Output: "review done", Signal: processor.SignalReviewDone}, // post-codex review loop
+		{Output: "done", Signal: processor.SignalSecondOpinionDone}, // second opinion evaluation
+		{Output: "review done", Signal: processor.SignalReviewDone}, // post-second opinion review loop
 	})
-	codex := newMockExecutor([]executor.Result{
+	secondOpinion := newMockExecutor([]executor.Result{
 		{Output: "found issue"},
 	})
 
-	cfg := processor.Config{Mode: processor.ModeCodexOnly, MaxIterations: 50, CodexEnabled: true, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeSecondOpinionOnly, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.NoError(t, err)
-	assert.Len(t, codex.RunCalls(), 1)
+	assert.Len(t, secondOpinion.RunCalls(), 1)
 }
 
-func TestRunner_RunCodexOnly_NoFindings(t *testing.T) {
+func TestRunner_RunSecondOpinionOnly_NoFindings(t *testing.T) {
 	log := newMockLogger("progress.txt")
 	claude := newMockExecutor([]executor.Result{
-		{Output: "review done", Signal: processor.SignalReviewDone}, // post-codex review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // post-second opinion review loop
 	})
-	codex := newMockExecutor([]executor.Result{
+	secondOpinion := newMockExecutor([]executor.Result{
 		{Output: ""}, // no findings
 	})
 
-	cfg := processor.Config{Mode: processor.ModeCodexOnly, MaxIterations: 50, CodexEnabled: true, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeSecondOpinionOnly, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.NoError(t, err)
 }
 
-func TestRunner_CodexDisabled_SkipsCodexPhase(t *testing.T) {
+func TestRunner_SecondOpinionDisabled_SkipsSecondOpinionPhase(t *testing.T) {
 	log := newMockLogger("progress.txt")
 	claude := newMockExecutor([]executor.Result{
-		{Output: "review done", Signal: processor.SignalReviewDone}, // post-codex review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // post-second opinion review loop
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
-	cfg := processor.Config{Mode: processor.ModeCodexOnly, MaxIterations: 50, CodexEnabled: false, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeSecondOpinionOnly, MaxIterations: 50, SecondOpinionEnabled: false, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.NoError(t, err)
-	assert.Empty(t, codex.RunCalls(), "codex should not be called when disabled")
+	assert.Empty(t, secondOpinion.RunCalls(), "second opinion should not be called when disabled")
 }
 
 func TestRunner_TaskPhase_FailedSignal(t *testing.T) {
@@ -207,10 +207,10 @@ func TestRunner_TaskPhase_FailedSignal(t *testing.T) {
 		{Output: "error", Signal: processor.SignalFailed}, // first try
 		{Output: "error", Signal: processor.SignalFailed}, // retry
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 10, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
@@ -228,10 +228,10 @@ func TestRunner_TaskPhase_MaxIterations(t *testing.T) {
 		{Output: "still working..."},
 		{Output: "more work..."},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 3, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
@@ -248,10 +248,10 @@ func TestRunner_TaskPhase_ContextCanceled(t *testing.T) {
 
 	log := newMockLogger("progress.txt")
 	claude := newMockExecutor(nil)
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 10, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(ctx)
 
 	require.Error(t, err)
@@ -263,33 +263,33 @@ func TestRunner_ClaudeReview_FailedSignal(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Output: "error", Signal: processor.SignalFailed},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "FAILED signal")
 }
 
-func TestRunner_CodexPhase_Error(t *testing.T) {
+func TestRunner_SecondOpinionPhase_Error(t *testing.T) {
 	log := newMockLogger("progress.txt")
 	claude := newMockExecutor([]executor.Result{
 		{Output: "review done", Signal: processor.SignalReviewDone}, // first review
-		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-codex review loop
+		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-second opinion review loop
 	})
-	codex := newMockExecutor([]executor.Result{
-		{Error: errors.New("codex error")},
+	secondOpinion := newMockExecutor([]executor.Result{
+		{Error: errors.New("second opinion error")},
 	})
 
-	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, CodexEnabled: true, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "codex")
-	assert.Len(t, codex.RunCalls(), 1, "codex should be called once")
+	assert.Contains(t, err.Error(), "second opinion")
+	assert.Len(t, secondOpinion.RunCalls(), 1, "second opinion should be called once")
 }
 
 func TestRunner_ClaudeExecution_Error(t *testing.T) {
@@ -301,10 +301,10 @@ func TestRunner_ClaudeExecution_Error(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Error: errors.New("claude error")},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 10, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
@@ -346,13 +346,13 @@ func TestRunner_ConfigValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			log := newMockLogger("")
 			claude := newMockExecutor(nil)
-			codex := newMockExecutor(nil)
+			secondOpinion := newMockExecutor(nil)
 
 			cfg := processor.Config{
 				IterationDelayMs: tc.iterationDelayMs,
 				TaskRetryCount:   tc.taskRetryCount,
 			}
-			r := processor.NewWithExecutors(cfg, log, claude, codex)
+			r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 
 			testCfg := r.TestConfig()
 			assert.Equal(t, tc.expectedDelay, testCfg.IterationDelay)
@@ -397,10 +397,10 @@ func TestRunner_HasUncompletedTasks(t *testing.T) {
 
 			log := newMockLogger("")
 			claude := newMockExecutor(nil)
-			codex := newMockExecutor(nil)
+			secondOpinion := newMockExecutor(nil)
 
 			cfg := processor.Config{PlanFile: planFile}
-			r := processor.NewWithExecutors(cfg, log, claude, codex)
+			r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 
 			assert.Equal(t, tc.expected, r.TestHasUncompletedTasks())
 		})
@@ -420,7 +420,7 @@ func TestRunner_TaskRetryCount_UsedCorrectly(t *testing.T) {
 		{Output: "error", Signal: processor.SignalFailed}, // retry 1
 		{Output: "error", Signal: processor.SignalFailed}, // retry 2
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{
 		Mode:           processor.ModeFull,
@@ -431,7 +431,7 @@ func TestRunner_TaskRetryCount_UsedCorrectly(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	err := r.Run(context.Background())
 
 	require.Error(t, err)
@@ -460,7 +460,7 @@ func TestRunner_RunPlan_Success(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Output: "plan created", Signal: processor.SignalPlanReady},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector(nil)
 
 	cfg := processor.Config{
@@ -470,7 +470,7 @@ func TestRunner_RunPlan_Success(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -490,7 +490,7 @@ func TestRunner_RunPlan_WithQuestion(t *testing.T) {
 		{Output: questionSignal},                                    // first iteration - asks question
 		{Output: "plan created", Signal: processor.SignalPlanReady}, // second iteration - completes
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector([]string{"Redis"})
 
 	cfg := processor.Config{
@@ -500,7 +500,7 @@ func TestRunner_RunPlan_WithQuestion(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -514,11 +514,11 @@ func TestRunner_RunPlan_WithQuestion(t *testing.T) {
 func TestRunner_RunPlan_NoPlanDescription(t *testing.T) {
 	log := newMockLogger("")
 	claude := newMockExecutor(nil)
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector(nil)
 
 	cfg := processor.Config{Mode: processor.ModePlan, AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -529,10 +529,10 @@ func TestRunner_RunPlan_NoPlanDescription(t *testing.T) {
 func TestRunner_RunPlan_NoInputCollector(t *testing.T) {
 	log := newMockLogger("")
 	claude := newMockExecutor(nil)
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 
 	cfg := processor.Config{Mode: processor.ModePlan, PlanDescription: "test", AppConfig: testAppConfig(t)}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	// don't set input collector
 	err := r.Run(context.Background())
 
@@ -545,7 +545,7 @@ func TestRunner_RunPlan_FailedSignal(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Output: "error", Signal: processor.SignalFailed},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector(nil)
 
 	cfg := processor.Config{
@@ -555,7 +555,7 @@ func TestRunner_RunPlan_FailedSignal(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -572,7 +572,7 @@ func TestRunner_RunPlan_MaxIterations(t *testing.T) {
 		{Output: "continuing..."},
 		{Output: "still going..."},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector(nil)
 
 	// maxPlanIterations = max(5, 10/5) = 5
@@ -583,7 +583,7 @@ func TestRunner_RunPlan_MaxIterations(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -597,7 +597,7 @@ func TestRunner_RunPlan_ContextCanceled(t *testing.T) {
 
 	log := newMockLogger("")
 	claude := newMockExecutor(nil)
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector(nil)
 
 	cfg := processor.Config{
@@ -607,7 +607,7 @@ func TestRunner_RunPlan_ContextCanceled(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(ctx)
 
@@ -620,7 +620,7 @@ func TestRunner_RunPlan_ClaudeError(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Error: errors.New("claude error")},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := newMockInputCollector(nil)
 
 	cfg := processor.Config{
@@ -630,7 +630,7 @@ func TestRunner_RunPlan_ClaudeError(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -647,7 +647,7 @@ func TestRunner_RunPlan_InputCollectorError(t *testing.T) {
 	claude := newMockExecutor([]executor.Result{
 		{Output: questionSignal},
 	})
-	codex := newMockExecutor(nil)
+	secondOpinion := newMockExecutor(nil)
 	inputCollector := &mocks.InputCollectorMock{
 		AskQuestionFunc: func(_ context.Context, _ string, _ []string) (string, error) {
 			return "", errors.New("input error")
@@ -661,7 +661,7 @@ func TestRunner_RunPlan_InputCollectorError(t *testing.T) {
 		IterationDelayMs: 1,
 		AppConfig:        testAppConfig(t),
 	}
-	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r := processor.NewWithExecutors(cfg, log, claude, secondOpinion)
 	r.SetInputCollector(inputCollector)
 	err := r.Run(context.Background())
 
@@ -669,17 +669,17 @@ func TestRunner_RunPlan_InputCollectorError(t *testing.T) {
 	assert.Contains(t, err.Error(), "collect answer")
 }
 
-func TestRunner_New_CodexNotInstalled_AutoDisables(t *testing.T) {
+func TestRunner_New_SecondOpinionNotInstalled_AutoDisables(t *testing.T) {
 	log := newMockLogger("progress.txt")
 
 	appCfg := testAppConfig(t)
-	appCfg.CodexCommand = "/nonexistent/path/to/codex" // command that doesn't exist
+	appCfg.SecondOpinionCommand = "/nonexistent/path/to/second-opinion" // command that doesn't exist
 
 	cfg := processor.Config{
-		Mode:          processor.ModeCodexOnly,
-		MaxIterations: 50,
-		CodexEnabled:  true,
-		AppConfig:     appCfg,
+		Mode:                 processor.ModeSecondOpinionOnly,
+		MaxIterations:        50,
+		SecondOpinionEnabled: true,
+		AppConfig:            appCfg,
 	}
 
 	// use processor.New (not NewWithExecutors) to trigger LookPath check
@@ -689,13 +689,13 @@ func TestRunner_New_CodexNotInstalled_AutoDisables(t *testing.T) {
 	var foundWarning bool
 	for _, call := range log.PrintCalls() {
 		// format includes %v for error, so check format string
-		if strings.Contains(call.Format, "codex not found") && strings.Contains(call.Format, "%v") {
+		if strings.Contains(call.Format, "second opinion not found") && strings.Contains(call.Format, "%v") {
 			foundWarning = true
 			break
 		}
 	}
-	assert.True(t, foundWarning, "should log warning about codex not found with error details")
+	assert.True(t, foundWarning, "should log warning about second opinion not found with error details")
 
 	// verify runner was created (auto-disable happens at construction time)
-	assert.NotNil(t, r, "runner should be created even when codex not found")
+	assert.NotNil(t, r, "runner should be created even when second opinion not found")
 }

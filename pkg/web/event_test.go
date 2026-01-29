@@ -35,10 +35,10 @@ func TestNewSectionEvent(t *testing.T) {
 }
 
 func TestNewErrorEvent(t *testing.T) {
-	e := NewErrorEvent(processor.PhaseCodex, "something failed")
+	e := NewErrorEvent(processor.PhaseSecondOpinion, "something failed")
 
 	assert.Equal(t, EventTypeError, e.Type)
-	assert.Equal(t, processor.PhaseCodex, e.Phase)
+	assert.Equal(t, processor.PhaseSecondOpinion, e.Phase)
 	assert.Equal(t, "something failed", e.Text)
 }
 
@@ -179,7 +179,7 @@ func TestEvent_JSON_TaskAndIterationFields(t *testing.T) {
 	})
 
 	t.Run("iteration event includes iteration_num", func(t *testing.T) {
-		e := NewIterationStartEvent(processor.PhaseCodex, 3, "codex iteration 3")
+		e := NewIterationStartEvent(processor.PhaseSecondOpinion, 3, "second opinion iteration 3")
 
 		data, err := e.JSON()
 		require.NoError(t, err)

@@ -23,7 +23,7 @@ func TestPromptLoader_Load_FromUserDir(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "task.txt"), []byte("custom task prompt"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "review_first.txt"), []byte("custom first review"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "review_second.txt"), []byte("custom second review"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "codex.txt"), []byte("custom codex prompt"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "second_opinion.txt"), []byte("custom second opinion prompt"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "make_plan.txt"), []byte("custom make plan prompt"), 0o600))
 
 	loader := newPromptLoader(defaultsFS)
@@ -33,7 +33,7 @@ func TestPromptLoader_Load_FromUserDir(t *testing.T) {
 	assert.Equal(t, "custom task prompt", prompts.Task)
 	assert.Equal(t, "custom first review", prompts.ReviewFirst)
 	assert.Equal(t, "custom second review", prompts.ReviewSecond)
-	assert.Equal(t, "custom codex prompt", prompts.Codex)
+	assert.Equal(t, "custom second opinion prompt", prompts.SecondOpinion)
 	assert.Equal(t, "custom make plan prompt", prompts.MakePlan)
 }
 
@@ -129,7 +129,7 @@ func TestPromptLoader_Load_LocalFallbackToEmbedded(t *testing.T) {
 	// embedded defaults used for missing prompts (both local and global)
 	assert.Contains(t, prompts.ReviewFirst, "{{GOAL}}")
 	assert.Contains(t, prompts.ReviewSecond, "{{GOAL}}")
-	assert.Contains(t, prompts.Codex, "{{CODEX_OUTPUT}}")
+	assert.Contains(t, prompts.SecondOpinion, "{{SECOND_OPINION_OUTPUT}}")
 }
 
 func TestPromptLoader_Load_PartialLocalPrompts(t *testing.T) {
@@ -141,7 +141,7 @@ func TestPromptLoader_Load_PartialLocalPrompts(t *testing.T) {
 
 	// global has two prompts
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "review_first.txt"), []byte("global review first"), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "codex.txt"), []byte("global codex"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "second_opinion.txt"), []byte("global second opinion"), 0o600))
 
 	// local has different two prompts
 	require.NoError(t, os.WriteFile(filepath.Join(localDir, "task.txt"), []byte("local task"), 0o600))
@@ -157,7 +157,7 @@ func TestPromptLoader_Load_PartialLocalPrompts(t *testing.T) {
 
 	// global prompts used
 	assert.Equal(t, "global review first", prompts.ReviewFirst)
-	assert.Equal(t, "global codex", prompts.Codex)
+	assert.Equal(t, "global second opinion", prompts.SecondOpinion)
 }
 
 func TestPromptLoader_Load_NoLocalPromptsDir(t *testing.T) {
@@ -194,10 +194,10 @@ func TestPromptLoader_loadPromptWithLocalFallback_AllLevels(t *testing.T) {
 	assert.Equal(t, "local", content)
 
 	// test global used when local missing
-	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "codex.txt"), []byte("global codex"), 0o600))
-	content, err = pl.loadPromptWithLocalFallback(localDir, globalDir, "codex.txt")
+	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "second_opinion.txt"), []byte("global second_opinion"), 0o600))
+	content, err = pl.loadPromptWithLocalFallback(localDir, globalDir, "second_opinion.txt")
 	require.NoError(t, err)
-	assert.Equal(t, "global codex", content)
+	assert.Equal(t, "global second_opinion", content)
 
 	// test embedded used when both local and global have empty files
 	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "review_first.txt"), []byte(""), 0o600))

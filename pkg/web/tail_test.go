@@ -125,7 +125,7 @@ func TestTailer_UpdatePhaseFromSection(t *testing.T) {
 	}{
 		{"task section", "task iteration 1", processor.PhaseTask},
 		{"review section", "review iteration 2", processor.PhaseReview},
-		{"codex section", "codex analysis", processor.PhaseCodex},
+		{"second opinion section", "second-opinion analysis", processor.PhaseSecondOpinion},
 		{"claude-eval section", "claude-eval phase", processor.PhaseClaudeEval},
 		{"claude eval section", "claude eval phase", processor.PhaseClaudeEval},
 		{"uppercase task", "TASK Phase", processor.PhaseTask},
@@ -422,7 +422,7 @@ func TestExtractSignalFromText(t *testing.T) {
 		{"ALL_TASKS_DONE", "COMPLETED"},
 		{"TASK_FAILED", "FAILED"},
 		{"REVIEW_DONE", "REVIEW_DONE"},
-		{"CODEX_REVIEW_DONE", "CODEX_REVIEW_DONE"},
+		{"SECOND_OPINION_REVIEW_DONE", "SECOND_OPINION_REVIEW_DONE"},
 		{"COMPLETED", "COMPLETED"},
 		{"FAILED", "FAILED"},
 		{"some text <<<RALPHEX:SIGNAL>>> more text", "SIGNAL"},
@@ -447,7 +447,7 @@ func TestNormalizeTokenSignal(t *testing.T) {
 		{"TASK_FAILED", "FAILED"},
 		{"ALL_TASKS_FAILED", "FAILED"},
 		{"REVIEW_DONE", "REVIEW_DONE"},
-		{"CODEX_REVIEW_DONE", "CODEX_REVIEW_DONE"},
+		{"SECOND_OPINION_REVIEW_DONE", "SECOND_OPINION_REVIEW_DONE"},
 		{"UNKNOWN_SIGNAL", "UNKNOWN_SIGNAL"},
 		{"", ""},
 	}

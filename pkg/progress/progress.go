@@ -25,26 +25,26 @@ type Phase = processor.Phase
 
 // Phase constants for execution stages - aliases to processor constants.
 const (
-	PhaseTask       = processor.PhaseTask
-	PhaseReview     = processor.PhaseReview
-	PhaseCodex      = processor.PhaseCodex
-	PhaseClaudeEval = processor.PhaseClaudeEval
-	PhasePlan       = processor.PhasePlan
+	PhaseTask          = processor.PhaseTask
+	PhaseReview        = processor.PhaseReview
+	PhaseSecondOpinion = processor.PhaseSecondOpinion
+	PhaseClaudeEval    = processor.PhaseClaudeEval
+	PhasePlan          = processor.PhasePlan
 )
 
 // Colors holds all color configuration for output formatting.
 // use NewColors to create from config.ColorConfig.
 type Colors struct {
-	task       *color.Color
-	review     *color.Color
-	codex      *color.Color
-	claudeEval *color.Color
-	warn       *color.Color
-	err        *color.Color
-	signal     *color.Color
-	timestamp  *color.Color
-	info       *color.Color
-	phases     map[Phase]*color.Color
+	task          *color.Color
+	review        *color.Color
+	secondOpinion *color.Color
+	claudeEval    *color.Color
+	warn          *color.Color
+	err           *color.Color
+	signal        *color.Color
+	timestamp     *color.Color
+	info          *color.Color
+	phases        map[Phase]*color.Color
 }
 
 // NewColors creates Colors from config.ColorConfig.
@@ -54,7 +54,7 @@ func NewColors(cfg config.ColorConfig) *Colors {
 	c := &Colors{phases: make(map[Phase]*color.Color)}
 	c.task = parseColorOrPanic(cfg.Task, "task")
 	c.review = parseColorOrPanic(cfg.Review, "review")
-	c.codex = parseColorOrPanic(cfg.Codex, "codex")
+	c.secondOpinion = parseColorOrPanic(cfg.SecondOpinion, "second_opinion")
 	c.claudeEval = parseColorOrPanic(cfg.ClaudeEval, "claude_eval")
 	c.warn = parseColorOrPanic(cfg.Warn, "warn")
 	c.err = parseColorOrPanic(cfg.Error, "error")
@@ -64,7 +64,7 @@ func NewColors(cfg config.ColorConfig) *Colors {
 
 	c.phases[PhaseTask] = c.task
 	c.phases[PhaseReview] = c.review
-	c.phases[PhaseCodex] = c.codex
+	c.phases[PhaseSecondOpinion] = c.secondOpinion
 	c.phases[PhaseClaudeEval] = c.claudeEval
 	c.phases[PhasePlan] = c.task // plan phase uses task color (green)
 
@@ -136,7 +136,7 @@ type Logger struct {
 type Config struct {
 	PlanFile        string // plan filename (used to derive progress filename)
 	PlanDescription string // plan description for plan mode (used for filename)
-	Mode            string // execution mode: full, review, codex-only, plan
+	Mode            string // execution mode: full, review, second-opinion-only, plan
 	Branch          string // current git branch
 	NoColor         bool   // disable color output (sets color.NoColor globally)
 }
@@ -505,8 +505,8 @@ func progressFilename(planFile, planDescription, mode string) string {
 	if planFile != "" {
 		stem := strings.TrimSuffix(filepath.Base(planFile), ".md")
 		switch mode {
-		case "codex-only":
-			return fmt.Sprintf("progress-%s-codex.txt", stem)
+		case "second-opinion-only":
+			return fmt.Sprintf("progress-%s-second-opinion.txt", stem)
 		case "review":
 			return fmt.Sprintf("progress-%s-review.txt", stem)
 		default:
@@ -515,8 +515,8 @@ func progressFilename(planFile, planDescription, mode string) string {
 	}
 
 	switch mode {
-	case "codex-only":
-		return "progress-codex.txt"
+	case "second-opinion-only":
+		return "progress-second-opinion.txt"
 	case "review":
 		return "progress-review.txt"
 	case "plan":

@@ -73,7 +73,7 @@ func (r *Runner) expandAgentReferences(prompt string) string {
 
 // replacePromptVariables replaces template variables in custom prompts.
 // supported variables: {{PLAN_FILE}}, {{PROGRESS_FILE}}, {{GOAL}}, {{agent:name}}
-// note: {{CODEX_OUTPUT}} is handled separately in buildCodexEvaluationPrompt
+// note: {{SECOND_OPINION_OUTPUT}} is handled separately in buildSecondOpinionEvaluationPrompt
 func (r *Runner) replacePromptVariables(prompt string) string {
 	result := prompt
 	result = strings.ReplaceAll(result, "{{PLAN_FILE}}", r.getPlanFileRef())
@@ -107,12 +107,12 @@ func (r *Runner) buildSecondReviewPrompt() string {
 	return r.replacePromptVariables(r.cfg.AppConfig.ReviewSecondPrompt)
 }
 
-// buildCodexEvaluationPrompt creates the prompt for claude to evaluate codex review output.
-// uses the codex prompt loaded from config (either user-provided or embedded default).
+// buildSecondOpinionEvaluationPrompt creates the prompt for claude to evaluate second opinion review output.
+// uses the second opinion prompt loaded from config (either user-provided or embedded default).
 // agent references ({{agent:name}}) are expanded via replacePromptVariables.
-func (r *Runner) buildCodexEvaluationPrompt(codexOutput string) string {
-	prompt := r.replacePromptVariables(r.cfg.AppConfig.CodexPrompt)
-	return strings.ReplaceAll(prompt, "{{CODEX_OUTPUT}}", codexOutput)
+func (r *Runner) buildSecondOpinionEvaluationPrompt(secondOpinionOutput string) string {
+	prompt := r.replacePromptVariables(r.cfg.AppConfig.SecondOpinionPrompt)
+	return strings.ReplaceAll(prompt, "{{SECOND_OPINION_OUTPUT}}", secondOpinionOutput)
 }
 
 // buildPlanPrompt creates the prompt for interactive plan creation.

@@ -157,8 +157,8 @@ func TestBroadcastLogger_PhaseAffectsEvents(t *testing.T) {
 	assert.Equal(t, processor.PhaseTask, bl.phase)
 
 	// change phase and verify it's updated
-	bl.SetPhase(processor.PhaseCodex)
-	assert.Equal(t, processor.PhaseCodex, bl.phase)
+	bl.SetPhase(processor.PhaseSecondOpinion)
+	assert.Equal(t, processor.PhaseSecondOpinion, bl.phase)
 }
 
 func TestFormatText(t *testing.T) {
@@ -214,9 +214,9 @@ func TestBroadcastLogger_PrintSection_IterationEvents(t *testing.T) {
 	// verify inner logger was called
 	require.Len(t, mockLogger.PrintSectionCalls(), 1)
 
-	// test codex iteration pattern
-	bl.SetPhase(processor.PhaseCodex)
-	bl.PrintSection(processor.NewCodexIterationSection(5))
+	// test second opinion iteration pattern
+	bl.SetPhase(processor.PhaseSecondOpinion)
+	bl.PrintSection(processor.NewSecondOpinionIterationSection(5))
 
 	// verify inner logger was called again
 	require.Len(t, mockLogger.PrintSectionCalls(), 2)
@@ -244,9 +244,9 @@ func TestExtractTerminalSignal(t *testing.T) {
 			signal: "REVIEW_DONE",
 		},
 		{
-			name:   "codex-review-done",
-			text:   "codex done <<<RALPHEX:CODEX_REVIEW_DONE>>>",
-			signal: "CODEX_REVIEW_DONE",
+			name:   "second-opinion-review-done",
+			text:   "second opinion done <<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>",
+			signal: "SECOND_OPINION_REVIEW_DONE",
 		},
 		{
 			name:   "no signal",

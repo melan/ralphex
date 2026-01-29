@@ -73,7 +73,7 @@ func (b *BroadcastLogger) PrintSection(section processor.Section) {
 	case processor.SectionClaudeReview:
 		b.broadcast(NewIterationStartEvent(b.phase, section.Iteration, section.Label))
 
-	case processor.SectionCodexIteration:
+	case processor.SectionSecondOpinionIteration:
 		b.broadcast(NewIterationStartEvent(b.phase, section.Iteration, section.Label))
 
 	case processor.SectionGeneric, processor.SectionClaudeEval:
@@ -139,8 +139,8 @@ func extractTerminalSignal(text string) string {
 		return "FAILED"
 	case strings.Contains(text, processor.SignalReviewDone):
 		return "REVIEW_DONE"
-	case strings.Contains(text, processor.SignalCodexDone):
-		return "CODEX_REVIEW_DONE"
+	case strings.Contains(text, processor.SignalSecondOpinionDone):
+		return "SECOND_OPINION_REVIEW_DONE"
 	default:
 		return ""
 	}

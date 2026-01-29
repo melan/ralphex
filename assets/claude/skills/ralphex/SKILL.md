@@ -37,11 +37,11 @@ Use AskUserQuestion:
 - question: "Which execution mode should ralphex use?"
 - options:
   - label: "Full (Recommended)"
-    description: "Task execution + Claude review + Codex loop + final Claude review"
+    description: "Task execution + Claude review + Second Opinion loop + final Claude review"
   - label: "Review"
-    description: "Skip tasks, run full review pipeline (Claude + Codex + Claude)"
-  - label: "Codex-only"
-    description: "Skip tasks and first Claude review, run only Codex loop"
+    description: "Skip tasks, run full review pipeline (Claude + Second Opinion + Claude)"
+  - label: "Second-Opinion-Only"
+    description: "Skip tasks and first Claude review, run only Second Opinion loop"
 
 ## Step 3: Plan Selection (if no argument provided)
 
@@ -53,7 +53,7 @@ Use AskUserQuestion:
 - First option (most recent) should have "(Recommended)" suffix
 - User MUST select one
 
-**If Review or Codex-only mode selected:**
+**If Review or Second-Opinion-Only mode selected:**
 - Use Glob: `docs/plans/**/*.md` (includes completed/ for context)
 - Plan is OPTIONAL
 - **IMPORTANT**: Glob returns oldest-first, so REVERSE the list to get most recent first
@@ -82,7 +82,7 @@ Build and run the command:
 ```bash
 ralphex \
   [--review]              # if user selected "Review" mode
-  [--codex-only]          # if user selected "Codex-only" mode
+  [--second-opinion-only]          # if user selected "Second-Opinion-Only" mode
   [--max-iterations N]    # from user selection (25, 50, or 100)
   [plan-file]             # from argument OR plan selection (omit if "None" selected)
 ```
@@ -92,10 +92,10 @@ Run using Bash tool with `run_in_background: true`. **Save the task_id from the 
 **Determine progress filename** based on mode and plan selection:
 - Full mode + plan: `progress-{plan-stem}.txt`
 - Review mode + plan: `progress-{plan-stem}-review.txt`
-- Codex-only + plan: `progress-{plan-stem}-codex.txt`
+- Second-Opinion-Only + plan: `progress-{plan-stem}-second-opinion.txt`
 - Full mode + no plan: `progress.txt`
 - Review mode + no plan: `progress-review.txt`
-- Codex-only + no plan: `progress-codex.txt`
+- Second-Opinion-Only + no plan: `progress-second-opinion.txt`
 
 Where `{plan-stem}` is the plan filename without extension (e.g., `fix-bugs` from `fix-bugs.md`).
 
@@ -134,7 +134,7 @@ If user explicitly asks "check ralphex", "ralphex status", or "how is ralphex do
 **If process still running:**
 - Report current phase from progress file:
   - "task iteration N" → Task Execution phase
-  - "codex iteration N" → Codex External Review phase
+  - "second opinion iteration N" → Second Opinion External Review phase
   - "review pass 1/2" → Claude Review phase
 - Show recent activity lines
 

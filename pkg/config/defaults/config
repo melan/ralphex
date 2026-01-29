@@ -23,37 +23,37 @@ claude_command = claude
 claude_args = --dangerously-skip-permissions --output-format stream-json --verbose
 
 # ------------------------------------------------------------------------------
-# codex executor
+# second opinion executor
 # ------------------------------------------------------------------------------
 
-# codex_enabled: whether to run codex (GPT-5.2) external review phase
-# set to false to skip codex review entirely
+# second_opinion_enabled: whether to run second opinion (GPT-5.2) external review phase
+# set to false to skip second opinion review entirely
 # default: true
-codex_enabled = true
+second_opinion_enabled = true
 
-# codex_command: the command to run openai codex
-# default: "codex"
-codex_command = codex
+# second_opinion_command: the command to run second opinion
+# default: "second-opinion"
+second_opinion_command = codex
 
-# codex_model: model ID for codex
+# second_opinion_model: model ID for second opinion
 # available models: gpt-5.2-codex, gpt-5.2-codex-preview
 # default: gpt-5.2-codex
-codex_model = gpt-5.2-codex
+second_opinion_model = gpt-5.2-codex
 
-# codex_reasoning_effort: reasoning effort level for codex
+# second_opinion_reasoning_effort: reasoning effort level for second opinion
 # available: low, medium, high, xhigh
 # default: xhigh
-codex_reasoning_effort = xhigh
+second_opinion_reasoning_effort = xhigh
 
-# codex_timeout_ms: timeout for codex execution in milliseconds
+# second_opinion_timeout_ms: timeout for second opinion execution in milliseconds
 # default: 3600000 (1 hour)
-codex_timeout_ms = 3600000
+second_opinion_timeout_ms = 3600000
 
-# codex_sandbox: sandbox mode for codex execution
+# second_opinion_sandbox: sandbox mode for second opinion execution
 # available: full, read-only, none
-# read-only: codex can read files but not write (safest for code review)
+# read-only: second opinion can read files but not write (safest for code review)
 # default: read-only
-codex_sandbox = read-only
+second_opinion_sandbox = read-only
 
 # ------------------------------------------------------------------------------
 # timing
@@ -94,10 +94,10 @@ color_task = #00ff00
 # color_review: review phase (cyan)
 color_review = #00ffff
 
-# color_codex: codex external review (magenta)
-color_codex = #d096d9
+# color_second_opinion: second opinion external review (magenta)
+color_second_opinion = #d096d9
 
-# color_claude_eval: claude evaluation of codex output (light blue)
+# color_claude_eval: claude evaluation of second opinion output (light blue)
 color_claude_eval = #bdd6ff
 
 # color_warn: warning messages (yellow)

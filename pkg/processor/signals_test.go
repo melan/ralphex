@@ -15,7 +15,7 @@ func TestIsTerminalSignal(t *testing.T) {
 		{SignalCompleted, true},
 		{SignalFailed, true},
 		{SignalReviewDone, false},
-		{SignalCodexDone, false},
+		{SignalSecondOpinionDone, false},
 		{"", false},
 		{"OTHER", false},
 	}
@@ -35,7 +35,7 @@ func TestIsReviewDone(t *testing.T) {
 		{SignalReviewDone, true},
 		{SignalCompleted, false},
 		{SignalFailed, false},
-		{SignalCodexDone, false},
+		{SignalSecondOpinionDone, false},
 		{"", false},
 	}
 
@@ -46,12 +46,12 @@ func TestIsReviewDone(t *testing.T) {
 	}
 }
 
-func TestIsCodexDone(t *testing.T) {
+func TestIsSecondOpinionDone(t *testing.T) {
 	tests := []struct {
 		signal string
 		want   bool
 	}{
-		{SignalCodexDone, true},
+		{SignalSecondOpinionDone, true},
 		{SignalCompleted, false},
 		{SignalFailed, false},
 		{SignalReviewDone, false},
@@ -60,7 +60,7 @@ func TestIsCodexDone(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.signal, func(t *testing.T) {
-			assert.Equal(t, tc.want, IsCodexDone(tc.signal))
+			assert.Equal(t, tc.want, IsSecondOpinionDone(tc.signal))
 		})
 	}
 }
@@ -74,7 +74,7 @@ func TestIsPlanReady(t *testing.T) {
 		{SignalCompleted, false},
 		{SignalFailed, false},
 		{SignalReviewDone, false},
-		{SignalCodexDone, false},
+		{SignalSecondOpinionDone, false},
 		{SignalQuestion, false},
 		{"", false},
 	}

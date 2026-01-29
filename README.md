@@ -42,7 +42,7 @@ ralphex solves both problems. Each task executes in a fresh Claude Code session 
 - **Zero setup** - works out of the box with sensible defaults, no configuration required
 - **Autonomous task execution** - executes plan tasks one at a time with automatic retry
 - **Interactive plan creation** - create plans through dialogue with Claude via `--plan` flag
-- **Multi-phase code review** - 5 agents → codex → 2 agents review pipeline
+- **Multi-phase code review** - 5 agents → second opinion → 2 agents review pipeline
 - **Custom review agents** - configurable agents with `{{agent:name}}` template system and user defined prompts
 - **Automatic branch creation** - creates git branch from plan filename
 - **Plan completion tracking** - moves completed plans to `completed/` folder
@@ -50,7 +50,7 @@ ralphex solves both problems. Each task executes in a fresh Claude Code session 
 - **Streaming output** - real-time progress with timestamps and colors
 - **Progress logging** - detailed execution logs for debugging
 - **Web dashboard** - browser-based real-time view with `--serve` flag
-- **Multiple modes** - full execution, review-only, codex-only, or plan creation
+- **Multiple modes** - full execution, review-only, second-opinion-only, or plan creation
 
 ## Quick Start
 
@@ -110,11 +110,11 @@ Claude verifies findings, fixes confirmed issues, and commits.
 
 *[Default agents](https://github.com/umputun/ralphex/tree/master/pkg/config/defaults/agents) provide common, language-agnostic review steps. They can be customized and tuned for your specific needs, languages, and workflows. See [Customization](#customization) for details.*
 
-### Phase 3: Codex External Review (optional)
+### Phase 3: Second Opinion External Review (optional)
 
-1. Runs codex (GPT-5.2) for independent code review
-2. Claude evaluates codex findings, fixes valid issues
-3. Iterates until codex finds no open issues
+1. Runs second opinion (GPT-5.2) for independent code review
+2. Claude evaluates second opinion findings, fixes valid issues
+3. Iterates until second opinion finds no open issues
 
 ### Phase 4: Second Code Review
 
@@ -195,8 +195,8 @@ ralphex
 # review-only mode (skip task execution)
 ralphex --review docs/plans/feature.md
 
-# codex-only mode (skip tasks and first claude review)
-ralphex --codex-only
+# second-opinion-only mode (skip tasks and first claude review)
+ralphex --second-opinion-only
 
 # interactive plan creation
 ralphex --plan "add user authentication"
@@ -217,7 +217,7 @@ ralphex --serve --port 3000 docs/plans/feature.md
 |------|-------------|---------|
 | `-m, --max-iterations` | Maximum task iterations | 50 |
 | `-r, --review` | Skip task execution, run full review pipeline | false |
-| `-c, --codex-only` | Skip tasks and first review, run only codex loop | false |
+| `-o, --second-opinion-only` | Skip tasks and first review, run only second opinion loop | false |
 | `--plan` | Create plan interactively (provide description) | - |
 | `-s, --serve` | Start web dashboard for real-time streaming | false |
 | `-p, --port` | Web dashboard port (used with `--serve`) | 8080 |
@@ -301,7 +301,7 @@ The entire system is designed for customization - both task execution and review
 **Prompt files** (`~/.config/ralphex/prompts/`):
 - `task.txt` - task execution prompt
 - `review_first.txt` - comprehensive review (default: 5 language-agnostic agents - quality, implementation, testing, simplification, documentation; customizable)
-- `codex.txt` - codex review prompt
+- `second_opinion.txt` - second opinion review prompt
 - `review_second.txt` - final review, critical/major issues only (default: 2 agents - quality, implementation; customizable)
 
 **Comment syntax:**
@@ -338,7 +338,7 @@ Agents to launch:
 
 - `claude` - Claude Code CLI
 - `fzf` - for plan selection (optional)
-- `codex` - for external review (optional)
+- `second-opinion` - for external review (optional)
 
 ## Configuration
 
@@ -351,7 +351,7 @@ ralphex uses a configuration directory at `~/.config/ralphex/` with the followin
 │   ├── task.txt
 │   ├── review_first.txt
 │   ├── review_second.txt
-│   └── codex.txt
+│   └── second_opinion.txt
 └── agents/             # custom review agents (*.txt files)
 ```
 
@@ -382,18 +382,18 @@ project/
 |--------|-------------|---------|
 | `claude_command` | Claude CLI command | `claude` |
 | `claude_args` | Claude CLI arguments | `--dangerously-skip-permissions --output-format stream-json --verbose` |
-| `codex_enabled` | Enable codex review phase | `true` |
-| `codex_command` | Codex CLI command | `codex` |
-| `codex_model` | Codex model ID | `gpt-5.2-codex` |
-| `codex_reasoning_effort` | Reasoning effort level | `xhigh` |
-| `codex_timeout_ms` | Codex timeout in ms | `3600000` |
-| `codex_sandbox` | Sandbox mode | `read-only` |
+| `second_opinion_enabled` | Enable second opinion review phase | `true` |
+| `second_opinion_command` | Second opinion CLI command | `second-opinion` |
+| `second_opinion_model` | Second opinion model ID | `gpt-5.2-codex` |
+| `second_opinion_reasoning_effort` | Reasoning effort level | `xhigh` |
+| `second_opinion_timeout_ms` | Second opinion timeout in ms | `3600000` |
+| `second_opinion_sandbox` | Sandbox mode | `read-only` |
 | `iteration_delay_ms` | Delay between iterations | `2000` |
 | `task_retry_count` | Task retry attempts | `1` |
 | `plans_dir` | Plans directory | `docs/plans` |
 | `color_task` | Task execution phase color (hex) | `#00ff00` |
 | `color_review` | Review phase color (hex) | `#00ffff` |
-| `color_codex` | Codex review color (hex) | `#ff00ff` |
+| `color_second_opinion` | Second opinion review color (hex) | `#ff00ff` |
 | `color_claude_eval` | Claude evaluation color (hex) | `#64c8ff` |
 | `color_warn` | Warning messages color (hex) | `#ffff00` |
 | `color_error` | Error messages color (hex) | `#ff0000` |
@@ -422,9 +422,9 @@ First review is comprehensive (5 agents by default), second is a final check foc
 
 Reference them directly in prompt files by name, e.g., `qa-expert - "Review for bugs"`. See [Customization](#customization).
 
-**What if codex isn't installed?**
+**What if second opinion isn't installed?**
 
-Codex is optional. If not installed, the codex review phase is skipped automatically.
+Second opinion is optional. If not installed, the second opinion review phase is skipped automatically.
 
 **Can I run just reviews without task execution?**
 
@@ -484,7 +484,7 @@ ralphex --serve docs/plans/feature.md
 ### Features
 
 - **Real-time streaming** - SSE connection for live output updates
-- **Phase navigation** - filter by All/Task/Review/Codex phases
+- **Phase navigation** - filter by All/Task/Review/Second Opinion phases
 - **Collapsible sections** - organized output with expand/collapse
 - **Text search** - find text with highlighting (keyboard: `/` to focus, `Escape` to clear)
 - **Auto-scroll** - follows output, click to disable

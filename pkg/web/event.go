@@ -22,7 +22,7 @@ const (
 	EventTypeSignal         EventType = "signal"          // completion/failure signal
 	EventTypeTaskStart      EventType = "task_start"      // task execution started
 	EventTypeTaskEnd        EventType = "task_end"        // task execution ended
-	EventTypeIterationStart EventType = "iteration_start" // review/codex iteration started
+	EventTypeIterationStart EventType = "iteration_start" // review/second opinion iteration started
 )
 
 // Event represents a single event to be streamed to web clients.
@@ -34,7 +34,7 @@ type Event struct {
 	Timestamp    time.Time       `json:"timestamp"`
 	Signal       string          `json:"signal,omitempty"`
 	TaskNum      int             `json:"task_num,omitempty"`      // 1-based task index from plan (matches plan.tasks[].number)
-	IterationNum int             `json:"iteration_num,omitempty"` // 1-based iteration index for review/codex phases
+	IterationNum int             `json:"iteration_num,omitempty"` // 1-based iteration index for review/second opinion phases
 }
 
 // NewOutputEvent creates an output event with current timestamp.

@@ -35,8 +35,8 @@
     "allow_concurrent_runs": false
   },
   {
-    "label": "e2e: codex-only (prep)",
-    "command": "make e2e-codex",
+    "label": "e2e: second-opinion-only (prep)",
+    "command": "make e2e-second-opinion",
     "cwd": "$ZED_WORKTREE_ROOT",
     "use_new_terminal": true,
     "allow_concurrent_runs": false

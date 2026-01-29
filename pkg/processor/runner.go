@@ -22,25 +22,25 @@ const DefaultIterationDelay = 2 * time.Second
 type Mode string
 
 const (
-	ModeFull      Mode = "full"       // full execution: tasks + reviews + codex
-	ModeReview    Mode = "review"     // skip tasks, run full review pipeline
-	ModeCodexOnly Mode = "codex-only" // skip tasks and first review, run only codex loop
-	ModePlan      Mode = "plan"       // interactive plan creation mode
+	ModeFull              Mode = "full"                // full execution: tasks + reviews + second opinion
+	ModeReview            Mode = "review"              // skip tasks, run full review pipeline
+	ModeSecondOpinionOnly Mode = "second-opinion-only" // skip tasks and first review, run only second opinion loop
+	ModePlan              Mode = "plan"                // interactive plan creation mode
 )
 
 // Config holds runner configuration.
 type Config struct {
-	PlanFile         string         // path to plan file (required for full mode)
-	PlanDescription  string         // plan description for interactive plan creation mode
-	ProgressPath     string         // path to progress file
-	Mode             Mode           // execution mode
-	MaxIterations    int            // maximum iterations for task phase
-	Debug            bool           // enable debug output
-	NoColor          bool           // disable color output
-	IterationDelayMs int            // delay between iterations in milliseconds
-	TaskRetryCount   int            // number of times to retry failed tasks
-	CodexEnabled     bool           // whether codex review is enabled
-	AppConfig        *config.Config // full application config (for executors and prompts)
+	PlanFile             string         // path to plan file (required for full mode)
+	PlanDescription      string         // plan description for interactive plan creation mode
+	ProgressPath         string         // path to progress file
+	Mode                 Mode           // execution mode
+	MaxIterations        int            // maximum iterations for task phase
+	Debug                bool           // enable debug output
+	NoColor              bool           // disable color output
+	IterationDelayMs     int            // delay between iterations in milliseconds
+	TaskRetryCount       int            // number of times to retry failed tasks
+	SecondOpinionEnabled bool           // whether second opinion review is enabled
+	AppConfig            *config.Config // full application config (for executors and prompts)
 }
 
 //go:generate moq -out mocks/executor.go -pkg mocks -skip-ensure -fmt goimports . Executor
@@ -74,14 +74,14 @@ type Runner struct {
 	cfg            Config
 	log            Logger
 	claude         Executor
-	codex          Executor
+	secondOpinion  Executor
 	inputCollector InputCollector
 	iterationDelay time.Duration
 	taskRetryCount int
 }
 
 // New creates a new Runner with the given configuration.
-// If codex is enabled but the binary is not found in PATH, it is automatically disabled with a warning.
+// If second opinion is enabled but the binary is not found in PATH, it is automatically disabled with a warning.
 func New(cfg Config, log Logger) *Runner {
 	// build claude executor with config values
 	claudeExec := &executor.ClaudeExecutor{
@@ -95,38 +95,38 @@ func New(cfg Config, log Logger) *Runner {
 		claudeExec.Args = cfg.AppConfig.ClaudeArgs
 	}
 
-	// build codex executor with config values
-	codexExec := &executor.CodexExecutor{
+	// build second opinion executor with config values
+	secondOpinionExec := &executor.SecondOpinionExecutor{
 		OutputHandler: func(text string) {
 			log.PrintAligned(text)
 		},
 		Debug: cfg.Debug,
 	}
 	if cfg.AppConfig != nil {
-		codexExec.Command = cfg.AppConfig.CodexCommand
-		codexExec.Model = cfg.AppConfig.CodexModel
-		codexExec.ReasoningEffort = cfg.AppConfig.CodexReasoningEffort
-		codexExec.TimeoutMs = cfg.AppConfig.CodexTimeoutMs
-		codexExec.Sandbox = cfg.AppConfig.CodexSandbox
+		secondOpinionExec.Command = cfg.AppConfig.SecondOpinionCommand
+		secondOpinionExec.Model = cfg.AppConfig.SecondOpinionModel
+		secondOpinionExec.ReasoningEffort = cfg.AppConfig.SecondOpinionReasoningEffort
+		secondOpinionExec.TimeoutMs = cfg.AppConfig.SecondOpinionTimeoutMs
+		secondOpinionExec.Sandbox = cfg.AppConfig.SecondOpinionSandbox
 	}
 
-	// auto-disable codex if the binary is not installed
-	if cfg.CodexEnabled {
-		codexCmd := codexExec.Command
-		if codexCmd == "" {
-			codexCmd = "codex"
+	// auto-disable second opinion if the binary is not installed
+	if cfg.SecondOpinionEnabled {
+		secondOpinionCmd := secondOpinionExec.Command
+		if secondOpinionCmd == "" {
+			secondOpinionCmd = "second-opinion"
 		}
-		if _, err := exec.LookPath(codexCmd); err != nil {
-			log.Print("warning: codex not found (%s: %v), disabling codex review phase", codexCmd, err)
-			cfg.CodexEnabled = false
+		if _, err := exec.LookPath(secondOpinionCmd); err != nil {
+			log.Print("warning: second opinion not found (%s: %v), disabling second opinion review phase", secondOpinionCmd, err)
+			cfg.SecondOpinionEnabled = false
 		}
 	}
 
-	return NewWithExecutors(cfg, log, claudeExec, codexExec)
+	return NewWithExecutors(cfg, log, claudeExec, secondOpinionExec)
 }
 
 // NewWithExecutors creates a new Runner with custom executors (for testing).
-func NewWithExecutors(cfg Config, log Logger, claude, codex Executor) *Runner {
+func NewWithExecutors(cfg Config, log Logger, claude, secondOpinion Executor) *Runner {
 	// determine iteration delay from config or default
 	iterDelay := DefaultIterationDelay
 	if cfg.IterationDelayMs > 0 {
@@ -146,7 +146,7 @@ func NewWithExecutors(cfg Config, log Logger, claude, codex Executor) *Runner {
 		cfg:            cfg,
 		log:            log,
 		claude:         claude,
-		codex:          codex,
+		secondOpinion:  secondOpinion,
 		iterationDelay: iterDelay,
 		taskRetryCount: retryCount,
 	}
@@ -164,8 +164,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		return r.runFull(ctx)
 	case ModeReview:
 		return r.runReviewOnly(ctx)
-	case ModeCodexOnly:
-		return r.runCodexOnly(ctx)
+	case ModeSecondOpinionOnly:
+		return r.runSecondOpinionOnly(ctx)
 	case ModePlan:
 		return r.runPlanCreation(ctx)
 	default:
@@ -173,7 +173,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 }
 
-// runFull executes the complete pipeline: tasks → review → codex → review.
+// runFull executes the complete pipeline: tasks → review → second opinion → review.
 func (r *Runner) runFull(ctx context.Context) error {
 	if r.cfg.PlanFile == "" {
 		return errors.New("plan file required for full mode")
@@ -195,31 +195,31 @@ func (r *Runner) runFull(ctx context.Context) error {
 		return fmt.Errorf("first review: %w", err)
 	}
 
-	// phase 2.1: claude review loop (critical/major) before codex
+	// phase 2.1: claude review loop (critical/major) before second opinion
 	if err := r.runClaudeReviewLoop(ctx); err != nil {
-		return fmt.Errorf("pre-codex review loop: %w", err)
+		return fmt.Errorf("pre-second opinion review loop: %w", err)
 	}
 
-	// phase 2.5: codex external review loop
-	r.log.SetPhase(PhaseCodex)
-	r.log.PrintSection(NewGenericSection("codex external review"))
+	// phase 2.5: second opinion external review loop
+	r.log.SetPhase(PhaseSecondOpinion)
+	r.log.PrintSection(NewGenericSection("second opinion external review"))
 
-	if err := r.runCodexLoop(ctx); err != nil {
-		return fmt.Errorf("codex loop: %w", err)
+	if err := r.runSecondOpinionLoop(ctx); err != nil {
+		return fmt.Errorf("second opinion loop: %w", err)
 	}
 
-	// phase 3: claude review loop (critical/major) after codex
+	// phase 3: claude review loop (critical/major) after second opinion
 	r.log.SetPhase(PhaseReview)
 
 	if err := r.runClaudeReviewLoop(ctx); err != nil {
-		return fmt.Errorf("post-codex review loop: %w", err)
+		return fmt.Errorf("post-second opinion review loop: %w", err)
 	}
 
 	r.log.Print("all phases completed successfully")
 	return nil
 }
 
-// runReviewOnly executes only the review pipeline: review → codex → review.
+// runReviewOnly executes only the review pipeline: review → second opinion → review.
 func (r *Runner) runReviewOnly(ctx context.Context) error {
 	// phase 1: first review
 	r.log.SetPhase(PhaseReview)
@@ -229,48 +229,48 @@ func (r *Runner) runReviewOnly(ctx context.Context) error {
 		return fmt.Errorf("first review: %w", err)
 	}
 
-	// phase 1.1: claude review loop (critical/major) before codex
+	// phase 1.1: claude review loop (critical/major) before second opinion
 	if err := r.runClaudeReviewLoop(ctx); err != nil {
-		return fmt.Errorf("pre-codex review loop: %w", err)
+		return fmt.Errorf("pre-second opinion review loop: %w", err)
 	}
 
-	// phase 2: codex external review loop
-	r.log.SetPhase(PhaseCodex)
-	r.log.PrintSection(NewGenericSection("codex external review"))
+	// phase 2: second opinion external review loop
+	r.log.SetPhase(PhaseSecondOpinion)
+	r.log.PrintSection(NewGenericSection("second opinion external review"))
 
-	if err := r.runCodexLoop(ctx); err != nil {
-		return fmt.Errorf("codex loop: %w", err)
+	if err := r.runSecondOpinionLoop(ctx); err != nil {
+		return fmt.Errorf("second opinion loop: %w", err)
 	}
 
-	// phase 3: claude review loop (critical/major) after codex
+	// phase 3: claude review loop (critical/major) after second opinion
 	r.log.SetPhase(PhaseReview)
 
 	if err := r.runClaudeReviewLoop(ctx); err != nil {
-		return fmt.Errorf("post-codex review loop: %w", err)
+		return fmt.Errorf("post-second opinion review loop: %w", err)
 	}
 
 	r.log.Print("review phases completed successfully")
 	return nil
 }
 
-// runCodexOnly executes only the codex pipeline: codex → review.
-func (r *Runner) runCodexOnly(ctx context.Context) error {
-	// phase 1: codex external review loop
-	r.log.SetPhase(PhaseCodex)
-	r.log.PrintSection(NewGenericSection("codex external review"))
+// runSecondOpinionOnly executes only the second opinion pipeline: second opinion → review.
+func (r *Runner) runSecondOpinionOnly(ctx context.Context) error {
+	// phase 1: second opinion loop
+	r.log.SetPhase(PhaseSecondOpinion)
+	r.log.PrintSection(NewGenericSection("second opinion loop"))
 
-	if err := r.runCodexLoop(ctx); err != nil {
-		return fmt.Errorf("codex loop: %w", err)
+	if err := r.runSecondOpinionLoop(ctx); err != nil {
+		return fmt.Errorf("second opinion loop: %w", err)
 	}
 
-	// phase 2: claude review loop (critical/major) after codex
+	// phase 2: claude review loop (critical/major) after second opinion
 	r.log.SetPhase(PhaseReview)
 
 	if err := r.runClaudeReviewLoop(ctx); err != nil {
-		return fmt.Errorf("post-codex review loop: %w", err)
+		return fmt.Errorf("post-second-opinion review loop: %w", err)
 	}
 
-	r.log.Print("codex phases completed successfully")
+	r.log.Print("second opinion phases completed successfully")
 	return nil
 }
 
@@ -376,70 +376,70 @@ func (r *Runner) runClaudeReviewLoop(ctx context.Context) error {
 	return nil
 }
 
-// runCodexLoop runs the codex-claude review loop until no findings.
-func (r *Runner) runCodexLoop(ctx context.Context) error {
-	// skip codex phase if disabled
-	if !r.cfg.CodexEnabled {
-		r.log.Print("codex review disabled, skipping...")
+// runSecondOpinionLoop runs the second opinion-claude review loop until no findings.
+func (r *Runner) runSecondOpinionLoop(ctx context.Context) error {
+	// skip second opinion phase if disabled
+	if !r.cfg.SecondOpinionEnabled {
+		r.log.Print("second opinion review disabled, skipping...")
 		return nil
 	}
 
-	// codex iterations = 20% of max_iterations (min 3)
-	maxCodexIterations := max(3, r.cfg.MaxIterations/5)
+	// second opinion iterations = 20% of max_iterations (min 3)
+	maxSecondOpinionIterations := max(3, r.cfg.MaxIterations/5)
 
 	var claudeResponse string // first iteration has no prior response
 
-	for i := 1; i <= maxCodexIterations; i++ {
+	for i := 1; i <= maxSecondOpinionIterations; i++ {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("codex loop: %w", ctx.Err())
+			return fmt.Errorf("second opinion loop: %w", ctx.Err())
 		default:
 		}
 
-		r.log.PrintSection(NewCodexIterationSection(i))
+		r.log.PrintSection(NewSecondOpinionIterationSection(i))
 
-		// run codex analysis
-		codexResult := r.codex.Run(ctx, r.buildCodexPrompt(i == 1, claudeResponse))
-		if codexResult.Error != nil {
-			return fmt.Errorf("codex execution: %w", codexResult.Error)
+		// run second opinion analysis
+		secondOpinionResult := r.secondOpinion.Run(ctx, r.buildSecondOpinionPrompt(i == 1, claudeResponse))
+		if secondOpinionResult.Error != nil {
+			return fmt.Errorf("second opinion execution: %w", secondOpinionResult.Error)
 		}
 
-		if codexResult.Output == "" {
-			r.log.Print("codex review returned no output, skipping...")
+		if secondOpinionResult.Output == "" {
+			r.log.Print("second opinion review returned no output, skipping...")
 			break
 		}
 
-		// show codex findings summary before Claude evaluation
-		r.showCodexSummary(codexResult.Output)
+		// show second opinion findings summary before Claude evaluation
+		r.showSecondOpinionSummary(secondOpinionResult.Output)
 
-		// pass codex output to claude for evaluation and fixing
+		// pass second opinion output to claude for evaluation and fixing
 		r.log.SetPhase(PhaseClaudeEval)
 		r.log.PrintSection(NewClaudeEvalSection())
-		claudeResult := r.claude.Run(ctx, r.buildCodexEvaluationPrompt(codexResult.Output))
+		claudeResult := r.claude.Run(ctx, r.buildSecondOpinionEvaluationPrompt(secondOpinionResult.Output))
 
-		// restore codex phase for next iteration
-		r.log.SetPhase(PhaseCodex)
+		// restore second opinion phase for next iteration
+		r.log.SetPhase(PhaseSecondOpinion)
 		if claudeResult.Error != nil {
 			return fmt.Errorf("claude execution: %w", claudeResult.Error)
 		}
 
 		claudeResponse = claudeResult.Output
 
-		// exit only when claude sees "no findings" from codex
-		if IsCodexDone(claudeResult.Signal) {
-			r.log.Print("codex review complete - no more findings")
+		// exit only when claude sees "no findings" from second opinion
+		if IsSecondOpinionDone(claudeResult.Signal) {
+			r.log.Print("second opinion review complete - no more findings")
 			return nil
 		}
 
 		time.Sleep(r.iterationDelay)
 	}
 
-	r.log.Print("max codex iterations reached, continuing to next phase...")
+	r.log.Print("max second opinion iterations reached, continuing to next phase...")
 	return nil
 }
 
-// buildCodexPrompt creates the prompt for codex review.
-func (r *Runner) buildCodexPrompt(isFirst bool, claudeResponse string) string {
+// buildSecondOpinionPrompt creates the prompt for second opinion review.
+func (r *Runner) buildSecondOpinionPrompt(isFirst bool, claudeResponse string) string {
 	// build plan context if available
 	planContext := ""
 	if r.cfg.PlanFile != "" {
@@ -514,9 +514,9 @@ func (r *Runner) hasUncompletedTasks() bool {
 	return false
 }
 
-// showCodexSummary displays a condensed summary of codex output before Claude evaluation.
+// showSecondOpinionSummary displays a condensed summary of second opinion output before Claude evaluation.
 // extracts text until first code block or 500 chars, whichever is shorter.
-func (r *Runner) showCodexSummary(output string) {
+func (r *Runner) showSecondOpinionSummary(output string) {
 	summary := output
 
 	// trim to first code block if present
@@ -534,7 +534,7 @@ func (r *Runner) showCodexSummary(output string) {
 		return
 	}
 
-	r.log.Print("codex findings:")
+	r.log.Print("second opinion findings:")
 	for line := range strings.SplitSeq(summary, "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
