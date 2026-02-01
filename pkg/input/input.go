@@ -11,7 +11,38 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/umputun/ralphex/pkg/render"
 )
+
+// ReadLineResult holds the result of reading a line
+type readLineResult struct {
+	line string
+	err  error
+}
+
+// ReadLineWithContext reads a line from reader with context cancellation support.
+// returns the line (including newline), error, or context error if canceled.
+// this allows Ctrl+C (SIGINT) to interrupt blocking stdin reads.
+func ReadLineWithContext(ctx context.Context, reader *bufio.Reader) (string, error) {
+	resultCh := make(chan readLineResult, 1)
+
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("read line: %w", err)
+	}
+
+	go func() {
+		line, err := reader.ReadString('\n')
+		resultCh <- readLineResult{line: line, err: err}
+	}()
+
+	select {
+	case <-ctx.Done():
+		return "", fmt.Errorf("read line: %w", ctx.Err())
+	case result := <-resultCh:
+		return result.line, result.err
+	}
+}
 
 //go:generate moq -out mocks/collector.go -pkg mocks -skip-ensure -fmt goimports . Collector
 
@@ -20,17 +51,36 @@ type Collector interface {
 	// AskQuestion presents a question with options and returns the selected answer.
 	// Returns the selected option text or error if selection fails.
 	AskQuestion(ctx context.Context, question string, options []string) (string, error)
+
+	// AskDraftReview presents a plan draft for review with Accept/Revise/Reject options.
+	// Returns the selected action ("accept", "revise", or "reject") and feedback text (empty for accept/reject).
+	AskDraftReview(ctx context.Context, question string, planContent string) (action string, feedback string, err error)
 }
 
 // TerminalCollector implements Collector using fzf (if available) or numbered selection fallback.
 type TerminalCollector struct {
-	stdin  io.Reader // for testing, nil uses os.Stdin
-	stdout io.Writer // for testing, nil uses os.Stdout
+	stdin   io.Reader // for testing, nil uses os.Stdin
+	stdout  io.Writer // for testing, nil uses os.Stdout
+	noColor bool      // if true, skip glamour rendering
 }
 
-// NewTerminalCollector creates a new TerminalCollector with default stdin/stdout.
-func NewTerminalCollector() *TerminalCollector {
-	return &TerminalCollector{}
+// NewTerminalCollector creates a new TerminalCollector with specified options.
+func NewTerminalCollector(noColor bool) *TerminalCollector {
+	return &TerminalCollector{noColor: noColor}
+}
+
+func (c *TerminalCollector) getStdin() io.Reader {
+	if c.stdin != nil {
+		return c.stdin
+	}
+	return os.Stdin
+}
+
+func (c *TerminalCollector) getStdout() io.Writer {
+	if c.stdout != nil {
+		return c.stdout
+	}
+	return os.Stdout
 }
 
 // AskQuestion presents options using fzf if available, otherwise falls back to numbered selection.
@@ -45,7 +95,7 @@ func (c *TerminalCollector) AskQuestion(ctx context.Context, question string, op
 	}
 
 	// fallback to numbered selection
-	return c.selectWithNumbers(question, options)
+	return c.selectWithNumbers(ctx, question, options)
 }
 
 // hasFzf checks if fzf is available in PATH.
@@ -81,15 +131,9 @@ func (c *TerminalCollector) selectWithFzf(ctx context.Context, question string, 
 }
 
 // selectWithNumbers presents numbered options for selection via stdin.
-func (c *TerminalCollector) selectWithNumbers(question string, options []string) (string, error) {
-	stdout := c.stdout
-	if stdout == nil {
-		stdout = os.Stdout
-	}
-	stdin := c.stdin
-	if stdin == nil {
-		stdin = os.Stdin
-	}
+func (c *TerminalCollector) selectWithNumbers(ctx context.Context, question string, options []string) (string, error) {
+	stdout := c.getStdout()
+	stdin := c.getStdin()
 
 	// print question and options
 	_, _ = fmt.Fprintln(stdout)
@@ -101,7 +145,7 @@ func (c *TerminalCollector) selectWithNumbers(question string, options []string)
 
 	// read selection
 	reader := bufio.NewReader(stdin)
-	line, err := reader.ReadString('\n')
+	line, err := ReadLineWithContext(ctx, reader)
 	if err != nil {
 		return "", fmt.Errorf("read input: %w", err)
 	}
@@ -121,18 +165,73 @@ func (c *TerminalCollector) selectWithNumbers(question string, options []string)
 }
 
 // AskYesNo prompts with [y/N] and returns true for yes.
-// defaults to no on EOF, empty input, or any read error.
-func AskYesNo(prompt string, stdin io.Reader, stdout io.Writer) bool {
+// defaults to no on EOF, empty input, context cancellation, or any read error.
+func AskYesNo(ctx context.Context, prompt string, stdin io.Reader, stdout io.Writer) bool {
 	fmt.Fprintf(stdout, "%s [y/N]: ", prompt)
-	scanner := bufio.NewScanner(stdin)
-	if !scanner.Scan() {
-		// EOF (Ctrl+D) or read error - print newline so subsequent output
-		// doesn't appear on the same line as the prompt, then default to "no"
+	reader := bufio.NewReader(stdin)
+	line, err := ReadLineWithContext(ctx, reader)
+	if err != nil {
+		// EOF (Ctrl+D), context canceled (Ctrl+C), or read error
+		// print newline so subsequent output doesn't appear on the same line
 		fmt.Fprintln(stdout)
-		// scanner.Err() returns nil on EOF, non-nil on actual read errors
-		// either way, we default to "no" as documented
 		return false
 	}
-	answer := strings.TrimSpace(strings.ToLower(scanner.Text()))
+	answer := strings.TrimSpace(strings.ToLower(line))
 	return answer == "y" || answer == "yes"
+}
+
+// draft review action constants
+const (
+	ActionAccept = "accept"
+	ActionRevise = "revise"
+	ActionReject = "reject"
+)
+
+// AskDraftReview presents a plan draft for review with Accept/Revise/Reject options.
+// Shows the rendered plan content, then prompts for action selection.
+// If Revise is selected, prompts for feedback text.
+// Returns action ("accept", "revise", "reject") and feedback (empty for accept/reject).
+func (c *TerminalCollector) AskDraftReview(ctx context.Context, question, planContent string) (string, string, error) {
+	stdout := c.getStdout()
+	stdin := c.getStdin()
+
+	// render and display the plan
+	rendered, err := render.RenderMarkdown(planContent, c.noColor)
+	if err != nil {
+		return "", "", fmt.Errorf("render plan: %w", err)
+	}
+
+	_, _ = fmt.Fprintln(stdout)
+	_, _ = fmt.Fprintln(stdout, "━━━ Plan Draft ━━━")
+	_, _ = fmt.Fprintln(stdout, rendered)
+	_, _ = fmt.Fprintln(stdout, "━━━━━━━━━━━━━━━━━━")
+	_, _ = fmt.Fprintln(stdout)
+
+	// present action options
+	options := []string{"Accept", "Revise", "Reject"}
+	action, err := c.selectWithNumbers(ctx, question, options)
+	if err != nil {
+		return "", "", fmt.Errorf("select action: %w", err)
+	}
+
+	actionLower := strings.ToLower(action)
+
+	// if revise, prompt for feedback
+	if actionLower == ActionRevise {
+		_, _ = fmt.Fprintln(stdout)
+		_, _ = fmt.Fprint(stdout, "Enter revision feedback: ")
+
+		reader := bufio.NewReader(stdin)
+		feedback, readErr := ReadLineWithContext(ctx, reader)
+		if readErr != nil {
+			return "", "", fmt.Errorf("read feedback: %w", readErr)
+		}
+		feedback = strings.TrimSpace(feedback)
+		if feedback == "" {
+			return "", "", errors.New("revision feedback cannot be empty")
+		}
+		return ActionRevise, feedback, nil
+	}
+
+	return actionLower, "", nil
 }

@@ -25,7 +25,7 @@ func TestValuesLoader_Load_EmbeddedOnly(t *testing.T) {
 	assert.True(t, values.SecondOpinionEnabled)
 	assert.True(t, values.SecondOpinionEnabledSet)
 	assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
-	assert.Equal(t, "sonnet-4", values.SecondOpinionModel)
+	assert.Equal(t, "gpt-5.2-codex-high", values.SecondOpinionModel)
 	assert.Equal(t, "xhigh", values.SecondOpinionReasoningEffort)
 	assert.Equal(t, 3600000, values.SecondOpinionTimeoutMs)
 	assert.Equal(t, "read-only", values.SecondOpinionSandbox)
@@ -33,6 +33,8 @@ func TestValuesLoader_Load_EmbeddedOnly(t *testing.T) {
 	assert.Equal(t, 1, values.TaskRetryCount)
 	assert.True(t, values.TaskRetryCountSet)
 	assert.Equal(t, "docs/plans", values.PlansDir)
+	assert.Equal(t, []string{"You've hit your limit"}, values.ClaudeErrorPatterns)
+	assert.Equal(t, []string{"Rate limit", "quota exceeded"}, values.SecondOpinionErrorPatterns)
 }
 
 func TestValuesLoader_Load_GlobalOnly(t *testing.T) {
@@ -58,7 +60,7 @@ iteration_delay_ms = 5000
 	// values from embedded (not set in global)
 	assert.True(t, values.SecondOpinionEnabled)
 	assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
-	assert.Equal(t, "sonnet-4", values.SecondOpinionModel)
+	assert.Equal(t, "gpt-5.2-codex-high", values.SecondOpinionModel)
 	assert.Equal(t, "docs/plans", values.PlansDir)
 }
 
@@ -471,4 +473,217 @@ func TestValuesLoader_parseValuesFromBytes_InvalidINI(t *testing.T) {
 	_, err := vl.parseValuesFromBytes([]byte("[unclosed"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "parse config")
+}
+
+func TestValuesLoader_parseValuesFromBytes_ErrorPatterns(t *testing.T) {
+	vl := &valuesLoader{embedFS: defaultsFS}
+
+	tests := []struct {
+		name           string
+		input          string
+		expectedClaude []string
+		expectedSecondOpinion  []string
+	}{
+		{
+			name:           "single pattern",
+			input:          "claude_error_patterns = rate limit",
+			expectedClaude: []string{"rate limit"},
+			expectedSecondOpinion:  nil,
+		},
+		{
+			name:           "multiple patterns comma-separated",
+			input:          "second_opinion_error_patterns = rate limit,quota exceeded,too many requests",
+			expectedClaude: nil,
+			expectedSecondOpinion:  []string{"rate limit", "quota exceeded", "too many requests"},
+		},
+		{
+			name:           "whitespace trimming around commas",
+			input:          "claude_error_patterns =  pattern1 ,  pattern2  , pattern3 ",
+			expectedClaude: []string{"pattern1", "pattern2", "pattern3"},
+			expectedSecondOpinion:  nil,
+		},
+		{
+			name:           "empty patterns filtered out",
+			input:          "claude_error_patterns = pattern1,,pattern2,  ,pattern3",
+			expectedClaude: []string{"pattern1", "pattern2", "pattern3"},
+			expectedSecondOpinion:  nil,
+		},
+		{
+			name:           "both claude and second opinion patterns",
+			input:          "claude_error_patterns = hit limit\nsecond_opinion_error_patterns = rate exceeded",
+			expectedClaude: []string{"hit limit"},
+			expectedSecondOpinion:  []string{"rate exceeded"},
+		},
+		{
+			name:           "empty value",
+			input:          "claude_error_patterns = ",
+			expectedClaude: nil,
+			expectedSecondOpinion:  nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			values, err := vl.parseValuesFromBytes([]byte(tc.input))
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedClaude, values.ClaudeErrorPatterns)
+			assert.Equal(t, tc.expectedSecondOpinion, values.SecondOpinionErrorPatterns)
+		})
+	}
+}
+
+func TestValues_mergeFrom_ErrorPatterns(t *testing.T) {
+	t.Run("merge error patterns when src has values", func(t *testing.T) {
+		dst := Values{
+			ClaudeErrorPatterns: []string{"dst pattern"},
+			SecondOpinionErrorPatterns:  []string{"dst codex"},
+		}
+		src := Values{
+			ClaudeErrorPatterns: []string{"src pattern 1", "src pattern 2"},
+			SecondOpinionErrorPatterns:  []string{"src codex"},
+		}
+		dst.mergeFrom(&src)
+
+		assert.Equal(t, []string{"src pattern 1", "src pattern 2"}, dst.ClaudeErrorPatterns)
+		assert.Equal(t, []string{"src codex"}, dst.SecondOpinionErrorPatterns)
+	})
+
+	t.Run("preserve dst when src is empty", func(t *testing.T) {
+		dst := Values{
+			ClaudeErrorPatterns: []string{"dst pattern"},
+			SecondOpinionErrorPatterns:  []string{"dst codex"},
+		}
+		src := Values{
+			ClaudeErrorPatterns: nil,
+			SecondOpinionErrorPatterns:  nil,
+		}
+		dst.mergeFrom(&src)
+
+		assert.Equal(t, []string{"dst pattern"}, dst.ClaudeErrorPatterns)
+		assert.Equal(t, []string{"dst codex"}, dst.SecondOpinionErrorPatterns)
+	})
+}
+
+func TestValuesLoader_Load_ErrorPatternsOverride(t *testing.T) {
+	tmpDir := t.TempDir()
+	globalConfig := filepath.Join(tmpDir, "global")
+	localConfig := filepath.Join(tmpDir, "local")
+
+	// global has one set of patterns
+	globalContent := `claude_error_patterns = global pattern 1, global pattern 2`
+	require.NoError(t, os.WriteFile(globalConfig, []byte(globalContent), 0o600))
+
+	// local overrides with different patterns
+	localContent := `claude_error_patterns = local pattern`
+	require.NoError(t, os.WriteFile(localConfig, []byte(localContent), 0o600))
+
+	loader := newValuesLoader(defaultsFS)
+	values, err := loader.Load(localConfig, globalConfig)
+	require.NoError(t, err)
+
+	// local should override global completely (not merge)
+	assert.Equal(t, []string{"local pattern"}, values.ClaudeErrorPatterns)
+}
+
+func TestValuesLoader_Load_AllCommentedConfigFallsBackToEmbedded(t *testing.T) {
+	tmpDir := t.TempDir()
+	globalConfig := filepath.Join(tmpDir, "config")
+
+	// config with only comments and whitespace - should fall back to embedded
+	commentedConfig := `# this is a commented config file
+# all lines are comments
+# claude_command = /custom/claude
+
+# empty lines below
+
+`
+	require.NoError(t, os.WriteFile(globalConfig, []byte(commentedConfig), 0o600))
+
+	loader := newValuesLoader(defaultsFS)
+	values, err := loader.Load("", globalConfig)
+	require.NoError(t, err)
+
+	// should fall back to embedded defaults since file has no actual content
+	assert.Equal(t, "claude", values.ClaudeCommand)
+	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
+assert.True(t, values.SecondOpinionEnabled)
+		assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
+		assert.Equal(t, "gpt-5.2-codex-high", values.SecondOpinionModel)
+	assert.Equal(t, "docs/plans", values.PlansDir)
+}
+
+func TestValuesLoader_Load_PartiallyCommentedConfigUsesUncommentedValues(t *testing.T) {
+	tmpDir := t.TempDir()
+	globalConfig := filepath.Join(tmpDir, "config")
+
+	// config with some commented and some uncommented lines
+	partialConfig := `# this line is a comment
+claude_command = /custom/claude
+# claude_args is commented out
+# claude_args = --some-args
+plans_dir = custom/plans
+`
+	require.NoError(t, os.WriteFile(globalConfig, []byte(partialConfig), 0o600))
+
+	loader := newValuesLoader(defaultsFS)
+	values, err := loader.Load("", globalConfig)
+	require.NoError(t, err)
+
+	// uncommented values should be used
+	assert.Equal(t, "/custom/claude", values.ClaudeCommand)
+	assert.Equal(t, "custom/plans", values.PlansDir)
+
+	// commented-out values should fall back to embedded defaults
+	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
+}
+
+func TestValuesLoader_Load_LocalAllCommentedGlobalHasContent(t *testing.T) {
+	tmpDir := t.TempDir()
+	globalConfig := filepath.Join(tmpDir, "global-config")
+	localConfig := filepath.Join(tmpDir, "local-config")
+
+	// global has actual content
+	globalContent := `claude_command = /global/claude
+plans_dir = global/plans
+`
+	require.NoError(t, os.WriteFile(globalConfig, []byte(globalContent), 0o600))
+
+	// local is all-commented (installed template)
+	localCommented := `# local config template
+# uncomment values to customize
+# claude_command = /local/claude
+`
+	require.NoError(t, os.WriteFile(localConfig, []byte(localCommented), 0o600))
+
+	loader := newValuesLoader(defaultsFS)
+	values, err := loader.Load(localConfig, globalConfig)
+	require.NoError(t, err)
+
+	// local all-commented falls back, so global values should be used
+	assert.Equal(t, "/global/claude", values.ClaudeCommand)
+	assert.Equal(t, "global/plans", values.PlansDir)
+}
+
+func TestValuesLoader_Load_BothAllCommentedFallsBackToEmbedded(t *testing.T) {
+	tmpDir := t.TempDir()
+	globalConfig := filepath.Join(tmpDir, "global-config")
+	localConfig := filepath.Join(tmpDir, "local-config")
+
+	// both files are all-commented templates
+	commentedTemplate := `# config template
+# uncomment values to customize
+# claude_command = /custom/claude
+# plans_dir = custom/plans
+`
+	require.NoError(t, os.WriteFile(globalConfig, []byte(commentedTemplate), 0o600))
+	require.NoError(t, os.WriteFile(localConfig, []byte(commentedTemplate), 0o600))
+
+	loader := newValuesLoader(defaultsFS)
+	values, err := loader.Load(localConfig, globalConfig)
+	require.NoError(t, err)
+
+	// both all-commented, should fall back to embedded defaults
+	assert.Equal(t, "claude", values.ClaudeCommand)
+	assert.Equal(t, "docs/plans", values.PlansDir)
+	assert.True(t, values.SecondOpinionEnabled)
 }

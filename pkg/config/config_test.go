@@ -194,7 +194,7 @@ func TestLoad_PartialConfig(t *testing.T) {
 	assert.Equal(t, "claude", cfg.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", cfg.ClaudeArgs)
 	assert.Equal(t, "cursor-agent", cfg.SecondOpinionCommand)
-	assert.Equal(t, "sonnet-4", cfg.SecondOpinionModel)
+	assert.Equal(t, "gpt-5.2-codex-high", cfg.SecondOpinionModel)
 	assert.Equal(t, "xhigh", cfg.SecondOpinionReasoningEffort)
 	assert.Equal(t, "read-only", cfg.SecondOpinionSandbox)
 	assert.Equal(t, 2000, cfg.IterationDelayMs)
@@ -220,7 +220,7 @@ func TestLoad_EmptyConfig(t *testing.T) {
 	assert.Equal(t, "claude", cfg.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", cfg.ClaudeArgs)
 	assert.Equal(t, "cursor-agent", cfg.SecondOpinionCommand)
-	assert.Equal(t, "sonnet-4", cfg.SecondOpinionModel)
+	assert.Equal(t, "gpt-5.2-codex-high", cfg.SecondOpinionModel)
 	assert.Equal(t, "xhigh", cfg.SecondOpinionReasoningEffort)
 	assert.Equal(t, "read-only", cfg.SecondOpinionSandbox)
 	assert.Equal(t, "docs/plans", cfg.PlansDir)
@@ -615,7 +615,7 @@ color_task = #0000ff
 	// embedded defaults (not in global or local)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", cfg.ClaudeArgs)
 	assert.Equal(t, "cursor-agent", cfg.SecondOpinionCommand)
-	assert.Equal(t, "sonnet-4", cfg.SecondOpinionModel)
+	assert.Equal(t, "gpt-5.2-codex-high", cfg.SecondOpinionModel)
 
 	// --- verify colors merge chain ---
 	// local override

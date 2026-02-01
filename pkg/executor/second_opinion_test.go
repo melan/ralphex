@@ -739,10 +739,10 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt:   "test prompt",
 			want: []string{
 				"--print",
-				"--output-format", "stream-json",
-				"--mode", "ask",
+				"--output-format", "text",
+				"--mode", "plan",
 				"--sandbox", "enabled",
-				"--model", "sonnet-4",
+				"--model", "gpt-5.2-codex",
 				"test prompt",
 			},
 		},
@@ -754,8 +754,8 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "analyze",
 			want: []string{
 				"--print",
-				"--output-format", "stream-json",
-				"--mode", "ask",
+				"--output-format", "text",
+				"--mode", "plan",
 				"--sandbox", "enabled",
 				"--model", "sonnet-4-thinking",
 				"analyze",
@@ -769,10 +769,10 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "test",
 			want: []string{
 				"--print",
-				"--output-format", "stream-json",
-				"--mode", "ask",
+				"--output-format", "text",
+				"--mode", "plan",
 				"--sandbox", "disabled",
-				"--model", "sonnet-4",
+				"--model", "gpt-5.2-codex",
 				"test",
 			},
 		},
@@ -784,10 +784,10 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "test",
 			want: []string{
 				"--print",
-				"--output-format", "stream-json",
-				"--mode", "ask",
+				"--output-format", "text",
+				"--mode", "plan",
 				"--sandbox", "enabled",
-				"--model", "sonnet-4",
+				"--model", "gpt-5.2-codex",
 				"test",
 			},
 		},
@@ -799,10 +799,10 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "test",
 			want: []string{
 				"--print",
-				"--output-format", "stream-json",
-				"--mode", "ask",
+				"--output-format", "text",
+				"--mode", "plan",
 				"--sandbox", "enabled",
-				"--model", "sonnet-4",
+				"--model", "gpt-5.2-codex",
 				"test",
 			},
 		},
@@ -887,4 +887,113 @@ func TestSecondOpinionExecutor_Run_DetectsCommand(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSecondOpinionExecutor_Run_ErrorPattern(t *testing.T) {
+	tests := []struct {
+		name        string
+		stdout      string
+		patterns    []string
+		wantError   bool
+		wantPattern string
+		wantHelpCmd string
+		wantOutput  string
+	}{
+		{
+			name:       "no patterns configured",
+			stdout:     "Rate limit exceeded",
+			patterns:   nil,
+			wantError:  false,
+			wantOutput: "Rate limit exceeded",
+		},
+		{
+			name:       "pattern not matched",
+			stdout:     "Analysis complete: no issues found",
+			patterns:   []string{"rate limit", "quota exceeded"},
+			wantError:  false,
+			wantOutput: "Analysis complete: no issues found",
+		},
+		{
+			name:        "pattern matched",
+			stdout:      "Error: Rate limit exceeded, please try again later",
+			patterns:    []string{"rate limit"},
+			wantError:   true,
+			wantPattern: "rate limit",
+			wantHelpCmd: "second-opinion /status",
+			wantOutput:  "Error: Rate limit exceeded, please try again later",
+		},
+		{
+			name:        "case insensitive match",
+			stdout:      "QUOTA EXCEEDED for your account",
+			patterns:    []string{"quota exceeded"},
+			wantError:   true,
+			wantPattern: "quota exceeded",
+			wantHelpCmd: "second-opinion /status",
+			wantOutput:  "QUOTA EXCEEDED for your account",
+		},
+		{
+			name:        "first matching pattern returned",
+			stdout:      "rate limit and quota exceeded",
+			patterns:    []string{"rate limit", "quota exceeded"},
+			wantError:   true,
+			wantPattern: "rate limit",
+			wantHelpCmd: "second-opinion /status",
+			wantOutput:  "rate limit and quota exceeded",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockSecondOpinionRunner{
+				runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
+					return mockStreams("", tc.stdout), mockWait(), nil
+				},
+			}
+			e := &SecondOpinionExecutor{
+				runner:        mock,
+				ErrorPatterns: tc.patterns,
+			}
+
+			result := e.Run(context.Background(), "analyze code")
+
+			assert.Equal(t, tc.wantOutput, result.Output)
+
+			if tc.wantError {
+				require.Error(t, result.Error)
+				var patternErr *PatternMatchError
+				require.ErrorAs(t, result.Error, &patternErr)
+				assert.Equal(t, tc.wantPattern, patternErr.Pattern)
+				assert.Equal(t, tc.wantHelpCmd, patternErr.HelpCmd)
+			} else {
+				require.NoError(t, result.Error)
+			}
+		})
+	}
+}
+
+func TestSecondOpinionExecutor_Run_ErrorPattern_WithSignal(t *testing.T) {
+	// error pattern should still be detected even when output contains a signal
+	mock := &mockSecondOpinionRunner{
+		runFunc: func(_ context.Context, _ string, _ ...string) (SecondOpinionStreams, func() error, error) {
+			stdout := "Rate limit exceeded <<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>"
+			return mockStreams("", stdout), mockWait(), nil
+		},
+	}
+	e := &SecondOpinionExecutor{
+		runner:        mock,
+		ErrorPatterns: []string{"rate limit"},
+	}
+
+	result := e.Run(context.Background(), "analyze code")
+
+	// should have error due to pattern match
+	require.Error(t, result.Error)
+	var patternErr *PatternMatchError
+	require.ErrorAs(t, result.Error, &patternErr)
+	assert.Equal(t, "rate limit", patternErr.Pattern)
+	assert.Equal(t, "second-opinion /status", patternErr.HelpCmd)
+
+	// should preserve output and signal
+	assert.Contains(t, result.Output, "Rate limit exceeded")
+	assert.Equal(t, "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>", result.Signal)
 }

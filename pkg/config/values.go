@@ -16,14 +16,16 @@ import (
 type Values struct {
 	ClaudeCommand                string
 	ClaudeArgs                   string
+	ClaudeErrorPatterns          []string // patterns to detect in claude output (e.g., rate limit messages)
 	SecondOpinionEnabled         bool
 	SecondOpinionEnabledSet      bool // tracks if second_opinion_enabled was explicitly set
 	SecondOpinionCommand         string
 	SecondOpinionModel           string
-	SecondOpinionReasoningEffort string
+	SecondOpinionReasoningEffort  string
 	SecondOpinionTimeoutMs       int
-	SecondOpinionTimeoutMsSet    bool // tracks if second_opinion_timeout_ms was explicitly set
+	SecondOpinionTimeoutMsSet    bool   // tracks if second_opinion_timeout_ms was explicitly set
 	SecondOpinionSandbox         string
+	SecondOpinionErrorPatterns   []string // patterns to detect in second opinion output (e.g., rate limit messages)
 	IterationDelayMs             int
 	IterationDelayMsSet          bool // tracks if iteration_delay_ms was explicitly set
 	TaskRetryCount               int
@@ -74,7 +76,8 @@ func (vl *valuesLoader) Load(localConfigPath, globalConfigPath string) (Values, 
 }
 
 // parseValuesFromFile reads a config file and parses it into Values.
-// returns empty Values (not error) if file doesn't exist.
+// returns empty Values (not error) if file doesn't exist or contains only comments/whitespace.
+// this enables fallback to embedded defaults for files that are commented templates.
 func (vl *valuesLoader) parseValuesFromFile(path string) (Values, error) {
 	if path == "" {
 		return Values{}, nil
@@ -86,6 +89,13 @@ func (vl *valuesLoader) parseValuesFromFile(path string) (Values, error) {
 			return Values{}, nil
 		}
 		return Values{}, fmt.Errorf("read config %s: %w", path, err)
+	}
+
+	// strip comments and check if anything remains
+	// if only comments/whitespace, return empty Values to fall back to embedded defaults
+	stripped := stripComments(string(data))
+	if strings.TrimSpace(stripped) == "" {
+		return Values{}, nil
 	}
 
 	return vl.parseValuesFromBytes(data)
@@ -195,6 +205,28 @@ func (vl *valuesLoader) parseValuesFromBytes(data []byte) (Values, error) {
 		}
 	}
 
+	// error patterns (comma-separated)
+	if key, err := section.GetKey("claude_error_patterns"); err == nil {
+		val := strings.TrimSpace(key.String())
+		if val != "" {
+			for p := range strings.SplitSeq(val, ",") {
+				if t := strings.TrimSpace(p); t != "" {
+					values.ClaudeErrorPatterns = append(values.ClaudeErrorPatterns, t)
+				}
+			}
+		}
+	}
+	if key, err := section.GetKey("second_opinion_error_patterns"); err == nil {
+		val := strings.TrimSpace(key.String())
+		if val != "" {
+			for p := range strings.SplitSeq(val, ",") {
+				if t := strings.TrimSpace(p); t != "" {
+					values.SecondOpinionErrorPatterns = append(values.SecondOpinionErrorPatterns, t)
+				}
+			}
+		}
+	}
+
 	return values, nil
 }
 
@@ -239,5 +271,11 @@ func (dst *Values) mergeFrom(src *Values) {
 	}
 	if len(src.WatchDirs) > 0 {
 		dst.WatchDirs = src.WatchDirs
+	}
+	if len(src.ClaudeErrorPatterns) > 0 {
+		dst.ClaudeErrorPatterns = src.ClaudeErrorPatterns
+	}
+	if len(src.SecondOpinionErrorPatterns) > 0 {
+		dst.SecondOpinionErrorPatterns = src.SecondOpinionErrorPatterns
 	}
 }

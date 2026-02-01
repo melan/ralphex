@@ -44,14 +44,15 @@ func newMockExecutor(results []executor.Result) *mocks.ExecutorMock {
 // newMockLogger creates a mock logger with no-op implementations.
 func newMockLogger(path string) *mocks.LoggerMock {
 	return &mocks.LoggerMock{
-		SetPhaseFunc:     func(_ processor.Phase) {},
-		PrintFunc:        func(_ string, _ ...any) {},
-		PrintRawFunc:     func(_ string, _ ...any) {},
-		PrintSectionFunc: func(_ processor.Section) {},
-		PrintAlignedFunc: func(_ string) {},
-		LogQuestionFunc:  func(_ string, _ []string) {},
-		LogAnswerFunc:    func(_ string) {},
-		PathFunc:         func() string { return path },
+		SetPhaseFunc:       func(_ processor.Phase) {},
+		PrintFunc:          func(_ string, _ ...any) {},
+		PrintRawFunc:       func(_ string, _ ...any) {},
+		PrintSectionFunc:   func(_ processor.Section) {},
+		PrintAlignedFunc:   func(_ string) {},
+		LogQuestionFunc:    func(_ string, _ []string) {},
+		LogAnswerFunc:      func(_ string) {},
+		LogDraftReviewFunc: func(_, _ string) {},
+		PathFunc:           func() string { return path },
 	}
 }
 
@@ -407,6 +408,51 @@ func TestRunner_HasUncompletedTasks(t *testing.T) {
 	}
 }
 
+func TestRunner_HasUncompletedTasks_CompletedDir(t *testing.T) {
+	tmpDir := t.TempDir()
+	plansDir := filepath.Join(tmpDir, "docs", "plans")
+	completedDir := filepath.Join(plansDir, "completed")
+	require.NoError(t, os.MkdirAll(completedDir, 0o700))
+
+	// file is in completed/, but config references original path
+	originalPath := filepath.Join(plansDir, "plan.md")
+	completedPath := filepath.Join(completedDir, "plan.md")
+	require.NoError(t, os.WriteFile(completedPath, []byte("# Plan\n- [ ] Task 1"), 0o600))
+
+	log := newMockLogger("")
+	claude := newMockExecutor(nil)
+	codex := newMockExecutor(nil)
+
+	cfg := processor.Config{PlanFile: originalPath}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+
+	assert.True(t, r.TestHasUncompletedTasks())
+}
+
+func TestRunner_BuildSecondOpinionPrompt_CompletedDir(t *testing.T) {
+	tmpDir := t.TempDir()
+	plansDir := filepath.Join(tmpDir, "docs", "plans")
+	completedDir := filepath.Join(plansDir, "completed")
+	require.NoError(t, os.MkdirAll(completedDir, 0o700))
+
+	// file is in completed/, but config references original path
+	originalPath := filepath.Join(plansDir, "plan.md")
+	completedPath := filepath.Join(completedDir, "plan.md")
+	require.NoError(t, os.WriteFile(completedPath, []byte("# Plan"), 0o600))
+
+	log := newMockLogger("")
+	claude := newMockExecutor(nil)
+	codex := newMockExecutor(nil)
+
+	cfg := processor.Config{PlanFile: originalPath}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+
+	prompt := r.TestBuildSecondOpinionPrompt(true, "")
+
+	assert.Contains(t, prompt, completedPath)
+	assert.NotContains(t, prompt, originalPath)
+}
+
 func TestRunner_TaskRetryCount_UsedCorrectly(t *testing.T) {
 	tmpDir := t.TempDir()
 	planFile := filepath.Join(tmpDir, "plan.md")
@@ -698,4 +744,385 @@ func TestRunner_New_SecondOpinionNotInstalled_AutoDisables(t *testing.T) {
 
 	// verify runner was created (auto-disable happens at construction time)
 	assert.NotNil(t, r, "runner should be created even when second opinion not found")
+}
+
+func TestRunner_ErrorPatternMatch_ClaudeInTaskPhase(t *testing.T) {
+	tmpDir := t.TempDir()
+	planFile := filepath.Join(tmpDir, "plan.md")
+	require.NoError(t, os.WriteFile(planFile, []byte("# Plan\n- [ ] Task 1"), 0o600))
+
+	log := newMockLogger("progress.txt")
+	claude := newMockExecutor([]executor.Result{
+		{Output: "You've hit your limit", Error: &executor.PatternMatchError{Pattern: "You've hit your limit", HelpCmd: "claude /usage"}},
+	})
+	codex := newMockExecutor(nil)
+
+	cfg := processor.Config{Mode: processor.ModeFull, PlanFile: planFile, MaxIterations: 10, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	err := r.Run(context.Background())
+
+	require.Error(t, err)
+	var patternErr *executor.PatternMatchError
+	require.ErrorAs(t, err, &patternErr)
+	assert.Equal(t, "You've hit your limit", patternErr.Pattern)
+	assert.Equal(t, "claude /usage", patternErr.HelpCmd)
+
+	// verify logging
+	var foundErrorLog, foundHelpLog bool
+	for _, call := range log.PrintCalls() {
+		if strings.Contains(call.Format, "error: detected") && strings.Contains(call.Format, "%s output") {
+			foundErrorLog = true
+		}
+		if strings.Contains(call.Format, "for more information") {
+			foundHelpLog = true
+		}
+	}
+	assert.True(t, foundErrorLog, "should log error message with detected pattern")
+	assert.True(t, foundHelpLog, "should log help command")
+}
+
+func TestRunner_ErrorPatternMatch_SecondOpinionInReviewPhase(t *testing.T) {
+	log := newMockLogger("progress.txt")
+	claude := newMockExecutor([]executor.Result{
+		{Output: "review done", Signal: processor.SignalReviewDone}, // first review
+		{Output: "review done", Signal: processor.SignalReviewDone}, // pre-second-opinion review loop
+	})
+	codex := newMockExecutor([]executor.Result{
+		{Output: "Rate limit exceeded", Error: &executor.PatternMatchError{Pattern: "rate limit", HelpCmd: "second-opinion /status"}},
+	})
+
+	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, SecondOpinionEnabled: true, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	err := r.Run(context.Background())
+
+	require.Error(t, err)
+	var patternErr *executor.PatternMatchError
+	require.ErrorAs(t, err, &patternErr)
+	assert.Equal(t, "rate limit", patternErr.Pattern)
+	assert.Equal(t, "second-opinion /status", patternErr.HelpCmd)
+
+	// verify logging mentions second opinion
+	var foundErrorLog bool
+	for _, call := range log.PrintCalls() {
+		if strings.Contains(call.Format, "error: detected") && strings.Contains(call.Format, "%s output") {
+			foundErrorLog = true
+		}
+	}
+	assert.True(t, foundErrorLog, "should log error message with second opinion")
+}
+
+func TestRunner_ErrorPatternMatch_ClaudeInReviewLoop(t *testing.T) {
+	log := newMockLogger("progress.txt")
+	claude := newMockExecutor([]executor.Result{
+		{Output: "review done", Signal: processor.SignalReviewDone},                                                     // first review
+		{Output: "rate limited", Error: &executor.PatternMatchError{Pattern: "rate limited", HelpCmd: "claude /usage"}}, // review loop hits rate limit
+	})
+	codex := newMockExecutor(nil)
+
+	cfg := processor.Config{Mode: processor.ModeReview, MaxIterations: 50, SecondOpinionEnabled: false, AppConfig: testAppConfig(t)}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	err := r.Run(context.Background())
+
+	require.Error(t, err)
+	var patternErr *executor.PatternMatchError
+	require.ErrorAs(t, err, &patternErr)
+	assert.Equal(t, "rate limited", patternErr.Pattern)
+	assert.Equal(t, "claude /usage", patternErr.HelpCmd)
+}
+
+func TestRunner_ErrorPatternMatch_ClaudeInPlanCreation(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	claude := newMockExecutor([]executor.Result{
+		{Output: "hit limit", Error: &executor.PatternMatchError{Pattern: "hit limit", HelpCmd: "claude /usage"}},
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollector(nil)
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "test",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.Error(t, err)
+	var patternErr *executor.PatternMatchError
+	require.ErrorAs(t, err, &patternErr)
+}
+
+// newMockInputCollectorWithDraftReview creates a mock input collector with predefined answers and draft review responses.
+func newMockInputCollectorWithDraftReview(answers []string, draftResponses []struct {
+	action   string
+	feedback string
+	err      error
+}) *mocks.InputCollectorMock {
+	answerIdx := 0
+	draftIdx := 0
+	return &mocks.InputCollectorMock{
+		AskQuestionFunc: func(_ context.Context, _ string, _ []string) (string, error) {
+			if answerIdx >= len(answers) {
+				return "", errors.New("no more mock answers")
+			}
+			answer := answers[answerIdx]
+			answerIdx++
+			return answer, nil
+		},
+		AskDraftReviewFunc: func(_ context.Context, _ string, _ string) (string, string, error) {
+			if draftIdx >= len(draftResponses) {
+				return "", "", errors.New("no more mock draft responses")
+			}
+			resp := draftResponses[draftIdx]
+			draftIdx++
+			return resp.action, resp.feedback, resp.err
+		},
+	}
+}
+
+func TestRunner_RunPlan_PlanDraft_AcceptFlow(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	planDraftSignal := `Let me create a plan for you.
+
+<<<RALPHEX:PLAN_DRAFT>>>
+# Test Plan
+
+## Overview
+This is a test plan.
+
+## Tasks
+- [ ] Task 1
+<<<RALPHEX:END>>>`
+
+	claude := newMockExecutor([]executor.Result{
+		{Output: planDraftSignal},                                   // first iteration - emits draft
+		{Output: "plan created", Signal: processor.SignalPlanReady}, // second iteration - completes
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollectorWithDraftReview(nil, []struct {
+		action   string
+		feedback string
+		err      error
+	}{
+		{action: "accept", feedback: "", err: nil},
+	})
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "add health endpoint",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Len(t, claude.RunCalls(), 2)
+	assert.Len(t, inputCollector.AskDraftReviewCalls(), 1)
+	assert.Contains(t, inputCollector.AskDraftReviewCalls()[0].PlanContent, "# Test Plan")
+}
+
+func TestRunner_RunPlan_PlanDraft_ReviseFlow(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	planDraftSignal := `<<<RALPHEX:PLAN_DRAFT>>>
+# Initial Plan
+## Tasks
+- [ ] Task 1
+<<<RALPHEX:END>>>`
+
+	revisedDraftSignal := `<<<RALPHEX:PLAN_DRAFT>>>
+# Revised Plan
+## Tasks
+- [ ] Task 1
+- [ ] Task 2 (added per feedback)
+<<<RALPHEX:END>>>`
+
+	claude := newMockExecutor([]executor.Result{
+		{Output: planDraftSignal},                                   // first iteration - initial draft
+		{Output: revisedDraftSignal},                                // second iteration - revised draft
+		{Output: "plan created", Signal: processor.SignalPlanReady}, // third iteration - completes
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollectorWithDraftReview(nil, []struct {
+		action   string
+		feedback string
+		err      error
+	}{
+		{action: "revise", feedback: "please add a second task", err: nil},
+		{action: "accept", feedback: "", err: nil},
+	})
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "add health endpoint",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Len(t, claude.RunCalls(), 3)
+	assert.Len(t, inputCollector.AskDraftReviewCalls(), 2)
+
+	// verify feedback was passed to claude in second call
+	secondPrompt := claude.RunCalls()[1].Prompt
+	assert.Contains(t, secondPrompt, "please add a second task")
+	assert.Contains(t, secondPrompt, "PREVIOUS DRAFT FEEDBACK")
+}
+
+func TestRunner_RunPlan_PlanDraft_RejectFlow(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	planDraftSignal := `<<<RALPHEX:PLAN_DRAFT>>>
+# Test Plan
+## Tasks
+- [ ] Task 1
+<<<RALPHEX:END>>>`
+
+	claude := newMockExecutor([]executor.Result{
+		{Output: planDraftSignal}, // first iteration - emits draft
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollectorWithDraftReview(nil, []struct {
+		action   string
+		feedback string
+		err      error
+	}{
+		{action: "reject", feedback: "", err: nil},
+	})
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "add health endpoint",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.Error(t, err)
+	require.ErrorIs(t, err, processor.ErrUserRejectedPlan)
+	assert.Len(t, claude.RunCalls(), 1)
+	assert.Len(t, inputCollector.AskDraftReviewCalls(), 1)
+}
+
+func TestRunner_RunPlan_PlanDraft_AskDraftReviewError(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	planDraftSignal := `<<<RALPHEX:PLAN_DRAFT>>>
+# Test Plan
+<<<RALPHEX:END>>>`
+
+	claude := newMockExecutor([]executor.Result{
+		{Output: planDraftSignal},
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollectorWithDraftReview(nil, []struct {
+		action   string
+		feedback string
+		err      error
+	}{
+		{action: "", feedback: "", err: errors.New("draft review error")},
+	})
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "test",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "collect draft review")
+}
+
+func TestRunner_RunPlan_PlanDraft_MalformedSignal(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	// malformed - missing END marker
+	malformedDraftSignal := `<<<RALPHEX:PLAN_DRAFT>>>
+# Test Plan
+This content has no END marker`
+
+	claude := newMockExecutor([]executor.Result{
+		{Output: malformedDraftSignal},                              // first iteration - malformed draft
+		{Output: "plan created", Signal: processor.SignalPlanReady}, // second iteration - completes anyway
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollectorWithDraftReview(nil, nil)
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "test",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.NoError(t, err)
+	// should log warning but continue
+	var foundWarning bool
+	for _, call := range log.PrintCalls() {
+		if strings.Contains(call.Format, "warning") && strings.Contains(call.Format, "%v") {
+			foundWarning = true
+			break
+		}
+	}
+	assert.True(t, foundWarning, "should log warning about malformed signal")
+}
+
+func TestRunner_RunPlan_PlanDraft_WithQuestionThenDraft(t *testing.T) {
+	log := newMockLogger("progress-plan.txt")
+	questionSignal := `<<<RALPHEX:QUESTION>>>
+{"question": "Which framework?", "options": ["Gin", "Chi", "Echo"]}
+<<<RALPHEX:END>>>`
+
+	planDraftSignal := `<<<RALPHEX:PLAN_DRAFT>>>
+# Plan with Gin
+## Tasks
+- [ ] Set up Gin router
+<<<RALPHEX:END>>>`
+
+	claude := newMockExecutor([]executor.Result{
+		{Output: questionSignal},                                    // first iteration - question
+		{Output: planDraftSignal},                                   // second iteration - draft
+		{Output: "plan created", Signal: processor.SignalPlanReady}, // third iteration - completes
+	})
+	codex := newMockExecutor(nil)
+	inputCollector := newMockInputCollectorWithDraftReview([]string{"Gin"}, []struct {
+		action   string
+		feedback string
+		err      error
+	}{
+		{action: "accept", feedback: "", err: nil},
+	})
+
+	cfg := processor.Config{
+		Mode:             processor.ModePlan,
+		PlanDescription:  "add API endpoints",
+		MaxIterations:    50,
+		IterationDelayMs: 1,
+		AppConfig:        testAppConfig(t),
+	}
+	r := processor.NewWithExecutors(cfg, log, claude, codex)
+	r.SetInputCollector(inputCollector)
+	err := r.Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Len(t, claude.RunCalls(), 3)
+	assert.Len(t, inputCollector.AskQuestionCalls(), 1)
+	assert.Len(t, inputCollector.AskDraftReviewCalls(), 1)
 }

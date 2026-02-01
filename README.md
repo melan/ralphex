@@ -278,6 +278,20 @@ These 5 agents cover common review concerns and work well out of the box. Custom
 
 ### Template Syntax
 
+Custom prompt files support variable expansion. All variables use the `{{VARIABLE}}` syntax.
+
+**Available variables:**
+
+| Variable | Description | Example value |
+|----------|-------------|---------------|
+| `{{PLAN_FILE}}` | Path to the plan file being executed | `docs/plans/feature.md` |
+| `{{PROGRESS_FILE}}` | Path to the progress log file | `progress-feature.txt` |
+| `{{GOAL}}` | Human-readable goal description | `implementation of plan at docs/plans/feature.md` |
+| `{{DEFAULT_BRANCH}}` | Default branch name (detected from repo) | `main`, `master`, `origin/main` |
+| `{{agent:name}}` | Expands to Task tool instructions for the named agent | (see below) |
+
+**Agent references:**
+
 Reference agents in prompt files using `{{agent:name}}` syntax:
 
 ```
@@ -287,7 +301,7 @@ Launch the following review agents in parallel:
 {{agent:testing}}
 ```
 
-Each `{{agent:name}}` expands to Task tool instructions that tell Claude Code to run that agent.
+Each `{{agent:name}}` expands to Task tool instructions that tell Claude Code to run that agent. Variables inside agent content are also expanded, so agents can use `{{DEFAULT_BRANCH}}` or other variables.
 
 ### Customization
 
@@ -358,6 +372,12 @@ ralphex uses a configuration directory at `~/.config/ralphex/` with the followin
 
 On first run, ralphex creates this directory with default configuration.
 
+**Commented templates:**
+- Config files are installed with all content commented out (`# ` prefix)
+- Uncomment only the settings you want to customize
+- Files that remain all-commented receive automatic updates with new defaults
+- Once you uncomment any setting, the file is preserved and won't be overwritten
+
 ### Local Project Config
 
 Projects can override global settings with a `.ralphex/` directory in the project root:
@@ -401,8 +421,12 @@ project/
 | `color_signal` | Completion/failure signals color (hex) | `#ff6464` |
 | `color_timestamp` | Timestamp prefix color (hex) | `#8a8a8a` |
 | `color_info` | Informational messages color (hex) | `#b4b4b4` |
+| `claude_error_patterns` | Patterns to detect in claude output (comma-separated) | `You've hit your limit` |
+| `codex_error_patterns` | Patterns to detect in codex output (comma-separated) | `Rate limit,quota exceeded` |
 
 Colors use 24-bit RGB (true color), supported natively by all modern terminals (iTerm2, Kitty, Terminal.app, Windows Terminal, GNOME Terminal, Alacritty, Zed, VS Code, etc). Older terminals will degrade gracefully. Use `--no-color` to disable colors entirely.
+
+Error patterns use case-insensitive substring matching. When a pattern is detected in claude or codex output, ralphex exits gracefully with an informative message suggesting how to check usage/status. Multiple patterns are separated by commas, with whitespace trimmed from each pattern.
 
 ### Custom prompts
 

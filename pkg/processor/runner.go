@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -40,6 +39,7 @@ type Config struct {
 	IterationDelayMs     int            // delay between iterations in milliseconds
 	TaskRetryCount       int            // number of times to retry failed tasks
 	SecondOpinionEnabled bool           // whether second opinion review is enabled
+	DefaultBranch        string         // default branch name (detected from repo)
 	AppConfig            *config.Config // full application config (for executors and prompts)
 }
 
@@ -61,12 +61,14 @@ type Logger interface {
 	PrintAligned(text string)
 	LogQuestion(question string, options []string)
 	LogAnswer(answer string)
+	LogDraftReview(action string, feedback string)
 	Path() string
 }
 
 // InputCollector provides interactive input collection for plan creation.
 type InputCollector interface {
 	AskQuestion(ctx context.Context, question string, options []string) (string, error)
+	AskDraftReview(ctx context.Context, question string, planContent string) (action string, feedback string, err error)
 }
 
 // Runner orchestrates the execution loop.
@@ -93,6 +95,7 @@ func New(cfg Config, log Logger) *Runner {
 	if cfg.AppConfig != nil {
 		claudeExec.Command = cfg.AppConfig.ClaudeCommand
 		claudeExec.Args = cfg.AppConfig.ClaudeArgs
+		claudeExec.ErrorPatterns = cfg.AppConfig.ClaudeErrorPatterns
 	}
 
 	// build second opinion executor with config values
@@ -108,6 +111,7 @@ func New(cfg Config, log Logger) *Runner {
 		secondOpinionExec.ReasoningEffort = cfg.AppConfig.SecondOpinionReasoningEffort
 		secondOpinionExec.TimeoutMs = cfg.AppConfig.SecondOpinionTimeoutMs
 		secondOpinionExec.Sandbox = cfg.AppConfig.SecondOpinionSandbox
+		secondOpinionExec.ErrorPatterns = cfg.AppConfig.SecondOpinionErrorPatterns
 	}
 
 	// auto-disable second opinion if the binary is not installed
@@ -191,7 +195,7 @@ func (r *Runner) runFull(ctx context.Context) error {
 	r.log.SetPhase(PhaseReview)
 	r.log.PrintSection(NewGenericSection("claude review 0: all findings"))
 
-	if err := r.runClaudeReview(ctx, r.buildFirstReviewPrompt()); err != nil {
+	if err := r.runClaudeReview(ctx, r.replacePromptVariables(r.cfg.AppConfig.ReviewFirstPrompt)); err != nil {
 		return fmt.Errorf("first review: %w", err)
 	}
 
@@ -225,7 +229,7 @@ func (r *Runner) runReviewOnly(ctx context.Context) error {
 	r.log.SetPhase(PhaseReview)
 	r.log.PrintSection(NewGenericSection("claude review 0: all findings"))
 
-	if err := r.runClaudeReview(ctx, r.buildFirstReviewPrompt()); err != nil {
+	if err := r.runClaudeReview(ctx, r.replacePromptVariables(r.cfg.AppConfig.ReviewFirstPrompt)); err != nil {
 		return fmt.Errorf("first review: %w", err)
 	}
 
@@ -277,7 +281,7 @@ func (r *Runner) runSecondOpinionOnly(ctx context.Context) error {
 // runTaskPhase executes tasks until completion or max iterations.
 // executes ONE Task section per iteration.
 func (r *Runner) runTaskPhase(ctx context.Context) error {
-	prompt := r.buildTaskPrompt()
+	prompt := r.replacePromptVariables(r.cfg.AppConfig.TaskPrompt)
 	retryCount := 0
 
 	for i := 1; i <= r.cfg.MaxIterations; i++ {
@@ -291,6 +295,9 @@ func (r *Runner) runTaskPhase(ctx context.Context) error {
 
 		result := r.claude.Run(ctx, prompt)
 		if result.Error != nil {
+			if err := r.handlePatternMatchError(result.Error, "claude"); err != nil {
+				return err
+			}
 			return fmt.Errorf("claude execution: %w", result.Error)
 		}
 
@@ -326,6 +333,9 @@ func (r *Runner) runTaskPhase(ctx context.Context) error {
 func (r *Runner) runClaudeReview(ctx context.Context, prompt string) error {
 	result := r.claude.Run(ctx, prompt)
 	if result.Error != nil {
+		if err := r.handlePatternMatchError(result.Error, "claude"); err != nil {
+			return err
+		}
 		return fmt.Errorf("claude execution: %w", result.Error)
 	}
 
@@ -354,8 +364,11 @@ func (r *Runner) runClaudeReviewLoop(ctx context.Context) error {
 
 		r.log.PrintSection(NewClaudeReviewSection(i, ": critical/major"))
 
-		result := r.claude.Run(ctx, r.buildSecondReviewPrompt())
+		result := r.claude.Run(ctx, r.replacePromptVariables(r.cfg.AppConfig.ReviewSecondPrompt))
 		if result.Error != nil {
+			if err := r.handlePatternMatchError(result.Error, "claude"); err != nil {
+				return err
+			}
 			return fmt.Errorf("claude execution: %w", result.Error)
 		}
 
@@ -401,6 +414,9 @@ func (r *Runner) runSecondOpinionLoop(ctx context.Context) error {
 		// run second opinion analysis
 		secondOpinionResult := r.secondOpinion.Run(ctx, r.buildSecondOpinionPrompt(i == 1, claudeResponse))
 		if secondOpinionResult.Error != nil {
+			if err := r.handlePatternMatchError(secondOpinionResult.Error, "second opinion"); err != nil {
+				return err
+			}
 			return fmt.Errorf("second opinion execution: %w", secondOpinionResult.Error)
 		}
 
@@ -420,6 +436,9 @@ func (r *Runner) runSecondOpinionLoop(ctx context.Context) error {
 		// restore second opinion phase for next iteration
 		r.log.SetPhase(PhaseSecondOpinion)
 		if claudeResult.Error != nil {
+			if err := r.handlePatternMatchError(claudeResult.Error, "claude"); err != nil {
+				return err
+			}
 			return fmt.Errorf("claude execution: %w", claudeResult.Error)
 		}
 
@@ -448,14 +467,15 @@ func (r *Runner) buildSecondOpinionPrompt(isFirst bool, claudeResponse string) s
 The code implements the plan at: %s
 
 ---
-`, r.cfg.PlanFile)
+`, r.resolvePlanFilePath())
 	}
 
 	// different diff command based on iteration
 	var diffInstruction, diffDescription string
 	if isFirst {
-		diffInstruction = "Run: git diff master...HEAD"
-		diffDescription = "code changes between master and HEAD branch"
+		defaultBranch := r.getDefaultBranch()
+		diffInstruction = fmt.Sprintf("Run: git diff %s...HEAD", defaultBranch)
+		diffDescription = fmt.Sprintf("code changes between %s and HEAD branch", defaultBranch)
 	} else {
 		diffInstruction = "Run: git diff"
 		diffDescription = "uncommitted changes (Claude's fixes from previous iteration)"
@@ -491,17 +511,10 @@ If Claude's arguments are invalid, explain why the issues still exist.`, basePro
 }
 
 // hasUncompletedTasks checks if plan file has any uncompleted checkboxes.
-// Checks both original path and completed/ subdirectory.
 func (r *Runner) hasUncompletedTasks() bool {
-	// try original path first
-	content, err := os.ReadFile(r.cfg.PlanFile)
+	content, err := os.ReadFile(r.resolvePlanFilePath())
 	if err != nil {
-		// try completed/ subdirectory as fallback
-		completedPath := filepath.Join(filepath.Dir(r.cfg.PlanFile), "completed", filepath.Base(r.cfg.PlanFile))
-		content, err = os.ReadFile(completedPath) //nolint:gosec // planFile from CLI args
-		if err != nil {
-			return true // assume incomplete if can't read from either location
-		}
+		return true // assume incomplete if can't read
 	}
 
 	// look for uncompleted checkbox pattern: [ ] (not [x])
@@ -543,8 +556,80 @@ func (r *Runner) showSecondOpinionSummary(output string) {
 	}
 }
 
+// ErrUserRejectedPlan is returned when user rejects the plan draft.
+var ErrUserRejectedPlan = errors.New("user rejected plan")
+
+// draftReviewResult holds the result of draft review handling.
+type draftReviewResult struct {
+	handled  bool   // true if draft was found and handled
+	feedback string // revision feedback (non-empty only for "revise" action)
+	err      error  // error if review failed or user rejected
+}
+
+// handlePlanDraft processes PLAN_DRAFT signal if present in output.
+// returns result indicating whether draft was handled and any feedback/errors.
+func (r *Runner) handlePlanDraft(ctx context.Context, output string) draftReviewResult {
+	planContent, draftErr := ParsePlanDraftPayload(output)
+	if draftErr != nil {
+		// log malformed signals (but not "no signal" which is expected)
+		if !errors.Is(draftErr, ErrNoPlanDraftSignal) {
+			r.log.Print("warning: %v", draftErr)
+		}
+		return draftReviewResult{handled: false}
+	}
+
+	r.log.Print("plan draft ready for review")
+
+	action, feedback, askErr := r.inputCollector.AskDraftReview(ctx, "Review the plan draft", planContent)
+	if askErr != nil {
+		return draftReviewResult{handled: true, err: fmt.Errorf("collect draft review: %w", askErr)}
+	}
+
+	// log the draft review action and feedback to progress file
+	r.log.LogDraftReview(action, feedback)
+
+	switch action {
+	case "accept":
+		r.log.Print("draft accepted, continuing to write plan file...")
+		return draftReviewResult{handled: true}
+	case "revise":
+		r.log.Print("revision requested, re-running with feedback...")
+		return draftReviewResult{handled: true, feedback: feedback}
+	case "reject":
+		r.log.Print("plan rejected by user")
+		return draftReviewResult{handled: true, err: ErrUserRejectedPlan}
+	}
+
+	return draftReviewResult{handled: true}
+}
+
+// handlePlanQuestion processes QUESTION signal if present in output.
+// returns true if question was found and handled, false otherwise.
+// returns error if question handling failed.
+func (r *Runner) handlePlanQuestion(ctx context.Context, output string) (bool, error) {
+	question, err := ParseQuestionPayload(output)
+	if err != nil {
+		// log malformed signals (but not "no signal" which is expected)
+		if !errors.Is(err, ErrNoQuestionSignal) {
+			r.log.Print("warning: %v", err)
+		}
+		return false, nil
+	}
+
+	r.log.LogQuestion(question.Question, question.Options)
+
+	answer, askErr := r.inputCollector.AskQuestion(ctx, question.Question, question.Options)
+	if askErr != nil {
+		return true, fmt.Errorf("collect answer: %w", askErr)
+	}
+
+	r.log.LogAnswer(answer)
+	return true, nil
+}
+
 // runPlanCreation executes the interactive plan creation loop.
 // the loop continues until PLAN_READY signal or max iterations reached.
+// handles QUESTION signals for Q&A and PLAN_DRAFT signals for draft review.
 func (r *Runner) runPlanCreation(ctx context.Context) error {
 	if r.cfg.PlanDescription == "" {
 		return errors.New("plan description required for plan mode")
@@ -560,6 +645,9 @@ func (r *Runner) runPlanCreation(ctx context.Context) error {
 	// plan iterations use 20% of max_iterations (min 5)
 	maxPlanIterations := max(5, r.cfg.MaxIterations/5)
 
+	// track revision feedback for context in next iteration
+	var lastRevisionFeedback string
+
 	for i := 1; i <= maxPlanIterations; i++ {
 		select {
 		case <-ctx.Done():
@@ -570,8 +658,17 @@ func (r *Runner) runPlanCreation(ctx context.Context) error {
 		r.log.PrintSection(NewPlanIterationSection(i))
 
 		prompt := r.buildPlanPrompt()
+		// append revision feedback context if present
+		if lastRevisionFeedback != "" {
+			prompt = fmt.Sprintf("%s\n\n---\nPREVIOUS DRAFT FEEDBACK:\nUser requested revisions with this feedback:\n%s\n\nPlease revise the plan accordingly and present a new PLAN_DRAFT.", prompt, lastRevisionFeedback)
+			lastRevisionFeedback = "" // clear after use
+		}
+
 		result := r.claude.Run(ctx, prompt)
 		if result.Error != nil {
+			if err := r.handlePatternMatchError(result.Error, "claude"); err != nil {
+				return err
+			}
 			return fmt.Errorf("claude execution: %w", result.Error)
 		}
 
@@ -585,31 +682,42 @@ func (r *Runner) runPlanCreation(ctx context.Context) error {
 			return nil
 		}
 
-		// check for QUESTION signal
-		question, err := ParseQuestionPayload(result.Output)
-		if err == nil {
-			// got a question - ask user and log answer
-			r.log.LogQuestion(question.Question, question.Options)
-
-			answer, askErr := r.inputCollector.AskQuestion(ctx, question.Question, question.Options)
-			if askErr != nil {
-				return fmt.Errorf("collect answer: %w", askErr)
-			}
-
-			r.log.LogAnswer(answer)
-
+		// check for PLAN_DRAFT signal - present draft for user review
+		draftResult := r.handlePlanDraft(ctx, result.Output)
+		if draftResult.err != nil {
+			return draftResult.err
+		}
+		if draftResult.handled {
+			lastRevisionFeedback = draftResult.feedback
 			time.Sleep(r.iterationDelay)
 			continue
 		}
 
-		// log malformed question signals (but not "no question signal" which is expected)
-		if !errors.Is(err, ErrNoQuestionSignal) {
-			r.log.Print("warning: %v", err)
+		// check for QUESTION signal
+		handled, err := r.handlePlanQuestion(ctx, result.Output)
+		if err != nil {
+			return err
+		}
+		if handled {
+			time.Sleep(r.iterationDelay)
+			continue
 		}
 
-		// no question and no completion - continue
+		// no question, no draft, and no completion - continue
 		time.Sleep(r.iterationDelay)
 	}
 
 	return fmt.Errorf("max plan iterations (%d) reached without completion", maxPlanIterations)
+}
+
+// handlePatternMatchError checks if err is a PatternMatchError and logs appropriate messages.
+// Returns the error if it's a pattern match (to trigger graceful exit), nil otherwise.
+func (r *Runner) handlePatternMatchError(err error, tool string) error {
+	var patternErr *executor.PatternMatchError
+	if errors.As(err, &patternErr) {
+		r.log.Print("error: detected %q in %s output", patternErr.Pattern, tool)
+		r.log.Print("run '%s' for more information", patternErr.HelpCmd)
+		return err
+	}
+	return nil
 }

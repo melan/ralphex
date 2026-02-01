@@ -21,3 +21,8 @@ func (r *Runner) TestConfig() TestRunnerConfig {
 func (r *Runner) TestHasUncompletedTasks() bool {
 	return r.hasUncompletedTasks()
 }
+
+// TestBuildSecondOpinionPrompt exposes buildSecondOpinionPrompt for testing.
+func (r *Runner) TestBuildSecondOpinionPrompt(isFirst bool, claudeResponse string) string {
+	return r.buildSecondOpinionPrompt(isFirst, claudeResponse)
+}

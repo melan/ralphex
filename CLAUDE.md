@@ -22,9 +22,11 @@ cmd/ralphex/        # main entry point, CLI parsing
 pkg/config/         # configuration loading, defaults, prompts, agents
 pkg/executor/       # claude and second opinion CLI execution
 pkg/git/            # git operations using go-git library
+pkg/plan/           # plan file selection and manipulation
 pkg/processor/      # orchestration loop, prompts, signals
 pkg/progress/       # timestamped logging with color
 pkg/web/            # web dashboard, SSE streaming, session management
+e2e/                # playwright e2e tests for web dashboard
 docs/plans/         # plan files location
 ```
 
@@ -46,6 +48,13 @@ docs/plans/         # plan files location
 - Configuration via `~/.config/ralphex/` with embedded defaults
 - File watching for multi-session dashboard using fsnotify
 
+### Git Package API
+
+Single public entry point: `git.NewService(path, logger) (*Service, error)`
+- All git operations are methods on `Service` (CreateBranchForPlan, MovePlanToCompleted, EnsureIgnored, etc.)
+- `Logger` interface for dependency injection, compatible with `*color.Color`
+- Internal `repo` type is unexported - use `Service` for all git operations
+
 ### Plan Creation Mode
 
 The `--plan "description"` flag enables interactive plan creation:
@@ -54,14 +63,23 @@ The `--plan "description"` flag enables interactive plan creation:
 - Questions use QUESTION signal with JSON: `{"question": "...", "options": [...]}`
 - User answers via fzf picker (or numbered fallback)
 - Q&A history stored in progress file for context
-- Loop continues until PLAN_READY signal
+- When ready, Claude emits PLAN_DRAFT signal with full plan content for user review
+- User can Accept, Revise (with feedback), or Reject the draft
+- If revised, feedback is passed to Claude for plan modifications
+- Loop continues until user accepts and Claude emits PLAN_READY signal
 - Plan file written to docs/plans/
 - After completion, prompts user: "Continue with plan implementation?"
 - If "Yes", creates branch and runs full execution mode on the new plan
 
+Plan creation signals:
+- `QUESTION` - asks user a question with options (JSON payload)
+- `PLAN_DRAFT` - presents plan draft for review (plan content between markers)
+- `PLAN_READY` - indicates plan file was written successfully
+
 Key files:
-- `pkg/input/input.go` - terminal input collector (fzf/fallback)
-- `pkg/processor/signals.go` - QUESTION/PLAN_READY signal parsing
+- `pkg/input/input.go` - terminal input collector (fzf/fallback, draft review)
+- `pkg/processor/signals.go` - QUESTION/PLAN_DRAFT/PLAN_READY signal parsing
+- `pkg/render/markdown.go` - glamour-based markdown rendering for draft preview
 - `pkg/config/defaults/prompts/make_plan.txt` - plan creation prompt
 
 ## Platform Support
@@ -119,12 +137,29 @@ project/
 
 ### Config Defaults Behavior
 
-- **config file**: copied on first run, always exists
+- **Commented templates**: config file, prompts, and agents are installed with all content commented out (prefixed `# `)
+- **Auto-update**: files with only comments/whitespace are safe to overwrite on updates - users get new defaults automatically
+- **User customization**: uncommenting any line marks the file as customized - it will be preserved and never overwritten
+- **Fallback loading**: when loading config/prompts/agents, if file content is all-commented (no actual values), embedded defaults are used
 - **scalars/colors**: per-field fallback to embedded defaults if missing
 - **prompts**: copied if dir empty, per-file fallback to embedded if deleted
 - **agents**: copied if dir empty, no fallback (user controls full set)
 - `*Set` flags (e.g., `SecondOpinionEnabledSet`) distinguish explicit `false`/`0` from "not set"
 - If ANY `.txt` exists in prompts/ or agents/, no defaults copied (user manages that dir)
+
+### Error Pattern Detection
+
+Configurable patterns detect rate limit and quota errors in claude/second opinion output:
+- `claude_error_patterns`: comma-separated patterns for claude (default: "You've hit your limit")
+- `second_opinion_error_patterns`: comma-separated patterns for second opinion (default: "Rate limit,quota exceeded")
+- Matching is case-insensitive substring search
+- Whitespace is trimmed from each pattern
+- On match, ralphex exits gracefully with pattern info and help command suggestion
+
+Implementation:
+- `PatternMatchError` type in `pkg/executor/executor.go` with `Pattern` and `HelpCmd` fields
+- `checkErrorPatterns()` helper for case-insensitive matching
+- Patterns passed via `ClaudeExecutor.ErrorPatterns` and `SecondOpinionExecutor.ErrorPatterns`
 
 ### Agent System
 
@@ -135,7 +170,14 @@ project/
 - `simplification.txt` - detects over-engineering
 - `testing.txt` - reviews test coverage and quality
 
-**Template syntax:** Use `{{agent:name}}` in prompt files to reference agents. Each reference expands to Task tool instructions that tell Claude Code to run that agent.
+**Template variables:** Prompt files support variable expansion via `replacePromptVariables()` in `pkg/processor/prompts.go`:
+- `{{PLAN_FILE}}` - path to plan file or fallback text
+- `{{PROGRESS_FILE}}` - path to progress log or fallback text
+- `{{GOAL}}` - human-readable goal (plan-based or branch comparison)
+- `{{DEFAULT_BRANCH}}` - detected default branch (main, master, origin/main, etc.)
+- `{{agent:name}}` - expands to Task tool instructions for the named agent
+
+Variables are also expanded inside agent content, so custom agents can use `{{DEFAULT_BRANCH}}` etc.
 
 **Customization:**
 - Edit files in `~/.config/ralphex/agents/` to modify agent prompts
@@ -149,6 +191,23 @@ project/
 go test ./...           # run all tests
 go test -cover ./...    # with coverage
 ```
+
+### Web UI E2E Tests
+
+Playwright-based e2e tests for the web dashboard are in `e2e/` directory:
+
+```bash
+# install playwright browsers (first time only)
+go run github.com/playwright-community/playwright-go/cmd/playwright@latest install --with-deps chromium
+
+# run web ui e2e tests
+go test -tags=e2e -timeout=10m -count=1 -v ./e2e/...
+
+# run with visible browser (for debugging)
+E2E_HEADLESS=false go test -tags=e2e -timeout=10m -count=1 -v ./e2e/...
+```
+
+Tests cover: dashboard loading, SSE connection and reconnection, phase sections, plan panel, session sidebar, keyboard shortcuts, error/warning event rendering, signal events (COMPLETED/FAILED/REVIEW_DONE), task and iteration boundary rendering, auto-scroll behavior, plan parsing edge cases.
 
 ## End-to-End Testing
 
@@ -261,6 +320,13 @@ If you're an AI agent preparing a contribution, complete this checklist:
 - Template overrides: `site/overrides/` with `custom_dir: overrides` in mkdocs.yml
 - **CI constraint**: Cloudflare Pages uses mkdocs-material 9.2.x, must use `materialx.emoji` syntax (not `material.extensions.emoji` which requires 9.4+)
 - **Raw .md files**: MkDocs renders ALL `.md` files in `docs_dir` as HTML pages. To serve raw markdown (e.g., `assets/claude/*.md` for Claude Code skills), copy them AFTER `mkdocs build` - see `prep_site` target in Makefile
+
+## Testing Safety Rules
+
+- **CRITICAL: Tests must NEVER touch real user config directory** (`~/.config/ralphex/`)
+- All tests MUST use `t.TempDir()` for any file operations
+- Config pollution is hard to debug - corrupted files cause cryptic errors
+- Verify tests are clean: compare MD5 checksums of config files before/after `go test ./...`
 
 ## Workflow Rules
 

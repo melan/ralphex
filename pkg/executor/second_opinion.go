@@ -61,7 +61,7 @@ func (r *execSecondOpinionRunner) Run(ctx context.Context, name string, args ...
 
 // SecondOpinionExecutor runs second opinion CLI commands and filters output.
 type SecondOpinionExecutor struct {
-	Command         string              // command to execute, defaults to "codex"
+	Command         string              // command to execute, defaults to "second-opinion"
 	Model           string              // model to use, defaults to gpt-5.2-codex
 	ReasoningEffort string              // reasoning effort level, defaults to "xhigh"
 	TimeoutMs       int                 // stream idle timeout in ms, defaults to 3600000
@@ -69,6 +69,7 @@ type SecondOpinionExecutor struct {
 	ProjectDoc      string              // path to project documentation file
 	OutputHandler   func(text string)   // called for each filtered output line in real-time
 	Debug           bool                // enable debug output
+	ErrorPatterns   []string            // patterns to detect in output (e.g., rate limit messages)
 	runner          SecondOpinionRunner // for testing, nil uses default
 }
 
@@ -138,6 +139,15 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 
 	// detect signal in stdout (the actual response)
 	signal := detectSignal(stdoutContent)
+
+	// check for error patterns in output
+	if pattern := checkErrorPatterns(stdoutContent, e.ErrorPatterns); pattern != "" {
+		return Result{
+			Output: stdoutContent,
+			Signal: signal,
+			Error:  &PatternMatchError{Pattern: pattern, HelpCmd: "second-opinion /status"},
+		}
+	}
 
 	// return stdout content as the result (the actual answer from second opinion)
 	return Result{Output: stdoutContent, Signal: signal, Error: finalErr}
