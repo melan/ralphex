@@ -61,7 +61,7 @@ func (r *execSecondOpinionRunner) Run(ctx context.Context, name string, args ...
 
 // SecondOpinionExecutor runs second opinion CLI commands and filters output.
 type SecondOpinionExecutor struct {
-	Command         string              // command to execute, defaults to "second-opinion"
+	Command         string              // command to execute, defaults to "codex"
 	Model           string              // model to use, defaults to gpt-5.2-codex
 	ReasoningEffort string              // reasoning effort level, defaults to "xhigh"
 	TimeoutMs       int                 // stream idle timeout in ms, defaults to 3600000
@@ -87,39 +87,14 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 		cmd = "second-opinion"
 	}
 
-	model := e.Model
-	if model == "" {
-		model = "gpt-5.2-codex"
-	}
+	var args []string
 
-	reasoningEffort := e.ReasoningEffort
-	if reasoningEffort == "" {
-		reasoningEffort = "xhigh"
+	// detect cursor-agent vs codex interface
+	if strings.Contains(cmd, "cursor-agent") {
+		args = e.buildCursorAgentArgs(prompt)
+	} else {
+		args = e.buildCodexArgs(prompt)
 	}
-
-	timeoutMs := e.TimeoutMs
-	if timeoutMs <= 0 {
-		timeoutMs = 3600000
-	}
-
-	sandbox := e.Sandbox
-	if sandbox == "" {
-		sandbox = "read-only"
-	}
-
-	args := []string{
-		"exec",
-		"--sandbox", sandbox,
-		"-c", fmt.Sprintf("model=%q", model),
-		"-c", "model_reasoning_effort=" + reasoningEffort,
-		"-c", fmt.Sprintf("stream_idle_timeout_ms=%d", timeoutMs),
-	}
-
-	if e.ProjectDoc != "" {
-		args = append(args, "-c", fmt.Sprintf("project_doc=%q", e.ProjectDoc))
-	}
-
-	args = append(args, prompt)
 
 	runner := e.runner
 	if runner == nil {
@@ -166,6 +141,76 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 
 	// return stdout content as the result (the actual answer from second opinion)
 	return Result{Output: stdoutContent, Signal: signal, Error: finalErr}
+}
+
+// buildCodexArgs builds arguments for codex command interface.
+func (e *SecondOpinionExecutor) buildCodexArgs(prompt string) []string {
+	model := e.Model
+	if model == "" {
+		model = "gpt-5.2-codex"
+	}
+
+	reasoningEffort := e.ReasoningEffort
+	if reasoningEffort == "" {
+		reasoningEffort = "xhigh"
+	}
+
+	timeoutMs := e.TimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = 3600000
+	}
+
+	sandbox := e.Sandbox
+	if sandbox == "" {
+		sandbox = "read-only"
+	}
+
+	args := []string{
+		"exec",
+		"--sandbox", sandbox,
+		"-c", fmt.Sprintf("model=%q", model),
+		"-c", "model_reasoning_effort=" + reasoningEffort,
+		"-c", fmt.Sprintf("stream_idle_timeout_ms=%d", timeoutMs),
+	}
+
+	if e.ProjectDoc != "" {
+		args = append(args, "-c", fmt.Sprintf("project_doc=%q", e.ProjectDoc))
+	}
+
+	args = append(args, prompt)
+	return args
+}
+
+// buildCursorAgentArgs builds arguments for cursor-agent command interface.
+func (e *SecondOpinionExecutor) buildCursorAgentArgs(prompt string) []string {
+	model := e.Model
+	if model == "" {
+		model = "gpt-5.2-codex"
+	}
+
+	// map sandbox modes: read-only/none -> enabled, full -> disabled
+	sandbox := e.Sandbox
+	if sandbox == "" {
+		sandbox = "read-only"
+	}
+	var sandboxMode string
+	switch sandbox {
+	case "full":
+		sandboxMode = "disabled"
+	default: // read-only, none, or any other value defaults to enabled (safe default)
+		sandboxMode = "enabled"
+	}
+
+	args := []string{
+		"--print",
+		"--output-format", "text",
+		"--mode", "plan",
+		"--sandbox", sandboxMode,
+		"--model", model,
+	}
+
+	args = append(args, prompt)
+	return args
 }
 
 // processStderr reads stderr line-by-line, filters for progress display.

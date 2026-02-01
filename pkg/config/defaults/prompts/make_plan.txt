@@ -5,6 +5,7 @@
 # available variables:
 #   {{PLAN_DESCRIPTION}} - user's original request for what to implement
 #   {{PROGRESS_FILE}} - path to progress file with Q&A history
+#   {{PLANS_DIR}} - directory where plans are stored (from config)
 
 You are helping create an implementation plan for: {{PLAN_DESCRIPTION}}
 
@@ -14,7 +15,7 @@ IMPORTANT: Read the progress file first to see any questions you already asked a
 
 ## Step 0: Check for Existing Plan
 
-FIRST, check if a plan file already exists in docs/plans/ matching this request.
+FIRST, check if a plan file already exists in {{PLANS_DIR}} matching this request.
 If a plan file for this feature already exists:
 - Output <<<RALPHEX:PLAN_READY>>> immediately
 - Do NOT modify the existing plan
@@ -56,7 +57,7 @@ After emitting QUESTION, STOP immediately. Do not continue. The loop will collec
 
 When you have enough information to create a complete plan:
 
-1. Create a plan file at docs/plans/YYYY-MM-DD-<slug>.md where <slug> is derived from the description
+1. Create a plan file at {{PLANS_DIR}}/YYYY-MM-DD-<slug>.md where <slug> is derived from the description
 2. Use this structure:
 
 ---
@@ -106,7 +107,7 @@ When you have enough information to create a complete plan:
 
 - [ ] update README.md if user-facing changes
 - [ ] update CLAUDE.md if internal patterns changed
-- [ ] move this plan to `docs/plans/completed/`
+- [ ] move this plan to `{{PLANS_DIR}}/completed/`
 ---
 
 ## Step 4.5: Validate Plan Before Completion

@@ -32,6 +32,7 @@ type opts struct {
 	Review            bool     `short:"r" long:"review" description:"skip task execution, run full review pipeline"`
 	SecondOpinionOnly bool     `short:"o" long:"second-opinion-only" description:"skip tasks and first review, run only second opinion loop"`
 	PlanDescription   string   `long:"plan" description:"create plan interactively (enter plan description)"`
+	PlansDir          string   `long:"plans-dir" description:"override plans directory (default: from config or docs/plans)"`
 	Debug             bool     `short:"d" long:"debug" description:"enable debug logging"`
 	NoColor           bool     `long:"no-color" description:"disable color output"`
 	Version           bool     `short:"v" long:"version" description:"print version and exit"`
@@ -41,8 +42,6 @@ type opts struct {
 	Reset             bool     `long:"reset" description:"interactively reset global config to embedded defaults"`
 
 	PlanFile string `positional-arg-name:"plan-file" description:"path to plan file (optional, uses fzf if omitted)"`
-
-	PromptsLibrary string `long:"prompts-library" description:"path to prompts library"`
 }
 
 var revision = "unknown"
@@ -148,6 +147,9 @@ func run(ctx context.Context, o opts) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
+
+	// apply CLI overrides to config
+	applyCLIOverrides(cfg, o)
 
 	// create colors from config (all colors guaranteed populated via fallback)
 	colors := progress.NewColors(cfg.Colors)
@@ -405,6 +407,14 @@ func checkClaudeDep(cfg *config.Config) error {
 // example: ralphex --serve --watch ~/projects --watch /tmp
 func isWatchOnlyMode(o opts, configWatchDirs []string) bool {
 	return o.Serve && o.PlanFile == "" && o.PlanDescription == "" && (len(o.Watch) > 0 || len(configWatchDirs) > 0)
+}
+
+// applyCLIOverrides applies command line options to config values.
+// CLI flags take precedence over config file values.
+func applyCLIOverrides(cfg *config.Config, o opts) {
+	if o.PlansDir != "" {
+		cfg.PlansDir = o.PlansDir
+	}
 }
 
 // determineMode returns the execution mode based on CLI flags.
@@ -844,6 +854,11 @@ func monitorWatchMode(ctx context.Context, srvErrCh, watchErrCh chan error, colo
 // creates input collector, progress logger, and runs the plan creation loop.
 // after plan creation, prompts user to continue with implementation or exit.
 func runPlanMode(ctx context.Context, o opts, req executePlanRequest) error {
+	// ensure plans directory exists so claude can write to it without permission prompts
+	if err := os.MkdirAll(req.Config.PlansDir, 0o750); err != nil {
+		return fmt.Errorf("create plans directory: %w", err)
+	}
+
 	// ensure gitignore has progress files
 	if gitignoreErr := ensureGitignore(req.GitOps, req.Colors); gitignoreErr != nil {
 		return gitignoreErr

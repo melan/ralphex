@@ -117,10 +117,11 @@ func (r *Runner) buildSecondOpinionEvaluationPrompt(secondOpinionOutput string) 
 
 // buildPlanPrompt creates the prompt for interactive plan creation.
 // uses the make_plan prompt loaded from config (either user-provided or embedded default).
-// replaces {{PLAN_DESCRIPTION}} and {{PROGRESS_FILE}} variables.
+// replaces {{PLAN_DESCRIPTION}}, {{PROGRESS_FILE}}, and {{PLANS_DIR}} variables.
 func (r *Runner) buildPlanPrompt() string {
 	prompt := r.cfg.AppConfig.MakePlanPrompt
 	prompt = strings.ReplaceAll(prompt, "{{PLAN_DESCRIPTION}}", r.cfg.PlanDescription)
 	prompt = strings.ReplaceAll(prompt, "{{PROGRESS_FILE}}", r.getProgressFileRef())
+	prompt = strings.ReplaceAll(prompt, "{{PLANS_DIR}}", r.cfg.AppConfig.PlansDir)
 	return prompt
 }

@@ -417,9 +417,11 @@ func TestRunner_buildPlanPrompt(t *testing.T) {
 		// verify template substitution
 		assert.Contains(t, prompt, "add user authentication with OAuth")
 		assert.Contains(t, prompt, "progress-plan-test.txt")
+		assert.Contains(t, prompt, appCfg.PlansDir)
 		// verify no unsubstituted variables
 		assert.NotContains(t, prompt, "{{PLAN_DESCRIPTION}}")
 		assert.NotContains(t, prompt, "{{PROGRESS_FILE}}")
+		assert.NotContains(t, prompt, "{{PLANS_DIR}}")
 	})
 
 	t.Run("uses progress file fallback when empty", func(t *testing.T) {
@@ -449,7 +451,9 @@ func TestRunner_buildPlanPrompt(t *testing.T) {
 		// verify key structural elements from make_plan.txt are present
 		assert.Contains(t, prompt, "QUESTION")
 		assert.Contains(t, prompt, "PLAN_READY")
-		assert.Contains(t, prompt, "docs/plans/")
+		assert.Contains(t, prompt, appCfg.PlansDir)
+		// verify {{PLANS_DIR}} placeholder was replaced
+		assert.NotContains(t, prompt, "{{PLANS_DIR}}")
 	})
 
 	t.Run("custom prompt", func(t *testing.T) {
@@ -465,5 +469,22 @@ func TestRunner_buildPlanPrompt(t *testing.T) {
 		prompt := r.buildPlanPrompt()
 
 		assert.Equal(t, "Create plan for: custom feature\nLog: custom-progress.txt", prompt)
+	})
+
+	t.Run("substitutes custom plans directory", func(t *testing.T) {
+		appCfg := &config.Config{
+			MakePlanPrompt: "Create plan in {{PLANS_DIR}} for {{PLAN_DESCRIPTION}}",
+			PlansDir:       "custom/plans/location",
+		}
+		r := &Runner{cfg: Config{
+			PlanDescription: "new feature",
+			ProgressPath:    "progress.txt",
+			AppConfig:       appCfg,
+		}, log: newMockLogger("")}
+
+		prompt := r.buildPlanPrompt()
+
+		assert.Equal(t, "Create plan in custom/plans/location for new feature", prompt)
+		assert.NotContains(t, prompt, "{{PLANS_DIR}}")
 	})
 }

@@ -219,6 +219,7 @@ ralphex --serve --port 3000 docs/plans/feature.md
 | `-r, --review` | Skip task execution, run full review pipeline | false |
 | `-o, --second-opinion-only` | Skip tasks and first review, run only second opinion loop | false |
 | `--plan` | Create plan interactively (provide description) | - |
+| `--plans-dir` | Override plans directory location | from config or `docs/plans` |
 | `-s, --serve` | Start web dashboard for real-time streaming | false |
 | `-p, --port` | Web dashboard port (used with `--serve`) | 8080 |
 | `-w, --watch` | Directories to watch for progress files (repeatable) | - |

@@ -24,8 +24,8 @@ func TestValuesLoader_Load_EmbeddedOnly(t *testing.T) {
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
 	assert.True(t, values.SecondOpinionEnabled)
 	assert.True(t, values.SecondOpinionEnabledSet)
-	assert.Equal(t, "codex", values.SecondOpinionCommand)
-	assert.Equal(t, "gpt-5.2-codex", values.SecondOpinionModel)
+	assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
+	assert.Equal(t, "sonnet-4", values.SecondOpinionModel)
 	assert.Equal(t, "xhigh", values.SecondOpinionReasoningEffort)
 	assert.Equal(t, 3600000, values.SecondOpinionTimeoutMs)
 	assert.Equal(t, "read-only", values.SecondOpinionSandbox)
@@ -57,8 +57,8 @@ iteration_delay_ms = 5000
 
 	// values from embedded (not set in global)
 	assert.True(t, values.SecondOpinionEnabled)
-	assert.Equal(t, "codex", values.SecondOpinionCommand)
-	assert.Equal(t, "gpt-5.2-codex", values.SecondOpinionModel)
+	assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
+	assert.Equal(t, "sonnet-4", values.SecondOpinionModel)
 	assert.Equal(t, "docs/plans", values.PlansDir)
 }
 
@@ -112,7 +112,7 @@ func TestValuesLoader_Load_PartialConfigs(t *testing.T) {
 	// missing values filled from embedded defaults
 	assert.Equal(t, "claude", values.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
-	assert.Equal(t, "codex", values.SecondOpinionCommand)
+	assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
 	assert.Equal(t, 2000, values.IterationDelayMs)
 }
 

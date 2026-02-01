@@ -32,25 +32,30 @@ claude_args = --dangerously-skip-permissions --output-format stream-json --verbo
 second_opinion_enabled = true
 
 # second_opinion_command: the command to run second opinion
-# default: "second-opinion"
-second_opinion_command = codex
+# supported commands: "codex" (GPT-5.2), "cursor-agent" (Cursor Agent)
+# default: "cursor-agent"
+second_opinion_command = cursor-agent
 
 # second_opinion_model: model ID for second opinion
-# available models: gpt-5.2-codex, gpt-5.2-codex-preview
-# default: gpt-5.2-codex
-second_opinion_model = gpt-5.2-codex
+# for codex: gpt-5.2-codex, gpt-5.2-codex-preview
+# for cursor-agent: sonnet-4, sonnet-4-thinking, gpt-5
+# default: sonnet-4 (cursor-agent), gpt-5.2-codex (codex)
+second_opinion_model = gpt-5.2-codex-high
 
 # second_opinion_reasoning_effort: reasoning effort level for second opinion
+# only applies to codex (ignored for cursor-agent)
 # available: low, medium, high, xhigh
 # default: xhigh
 second_opinion_reasoning_effort = xhigh
 
 # second_opinion_timeout_ms: timeout for second opinion execution in milliseconds
+# only applies to codex (ignored for cursor-agent)
 # default: 3600000 (1 hour)
 second_opinion_timeout_ms = 3600000
 
 # second_opinion_sandbox: sandbox mode for second opinion execution
-# available: full, read-only, none
+# for codex: full, read-only, none
+# for cursor-agent: full (maps to disabled), read-only/none (maps to enabled)
 # read-only: second opinion can read files but not write (safest for code review)
 # default: read-only
 second_opinion_sandbox = read-only

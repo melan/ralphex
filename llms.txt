@@ -34,6 +34,9 @@ ralphex --second-opinion-only
 # interactive plan creation
 ralphex --plan "add user authentication"
 
+# use custom plans directory
+ralphex --plans-dir custom/plans docs/plans/feature.md
+
 # reset global config to defaults (interactive)
 ralphex --reset
 ```

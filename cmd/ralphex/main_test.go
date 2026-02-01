@@ -113,6 +113,41 @@ func TestDetermineMode(t *testing.T) {
 	}
 }
 
+func TestApplyCLIOverrides(t *testing.T) {
+	tests := []struct {
+		name         string
+		initialCfg   *config.Config
+		opts         opts
+		expectedDirs string
+	}{
+		{
+			name:         "no override",
+			initialCfg:   &config.Config{PlansDir: "docs/plans"},
+			opts:         opts{},
+			expectedDirs: "docs/plans",
+		},
+		{
+			name:         "plans_dir override",
+			initialCfg:   &config.Config{PlansDir: "docs/plans"},
+			opts:         opts{PlansDir: "custom/plans"},
+			expectedDirs: "custom/plans",
+		},
+		{
+			name:         "empty override preserves config",
+			initialCfg:   &config.Config{PlansDir: "docs/plans"},
+			opts:         opts{PlansDir: ""},
+			expectedDirs: "docs/plans",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			applyCLIOverrides(tc.initialCfg, tc.opts)
+			assert.Equal(t, tc.expectedDirs, tc.initialCfg.PlansDir)
+		})
+	}
+}
+
 func TestIsWatchOnlyMode(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -243,6 +278,39 @@ func TestPlanModeIntegration(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "plan creation")
 	})
+
+	t.Run("plan_mode_creates_plans_dir_if_missing", func(t *testing.T) {
+		// skip if claude not installed
+		if _, err := exec.LookPath("claude"); err != nil {
+			t.Skip("claude not installed")
+		}
+
+		dir := setupTestRepo(t)
+		origDir, err := os.Getwd()
+		require.NoError(t, err)
+		err = os.Chdir(dir)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = os.Chdir(origDir) })
+
+		// use custom plans directory that doesn't exist yet
+		customPlansDir := "custom/plans/location"
+
+		// verify it doesn't exist initially
+		_, statErr := os.Stat(customPlansDir)
+		require.True(t, os.IsNotExist(statErr), "custom plans dir should not exist initially")
+
+		// run with custom plans dir and immediate cancel
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		o := opts{PlanDescription: "test", PlansDir: customPlansDir, MaxIterations: 1}
+		_ = run(ctx, o) // ignore error (context canceled is expected)
+
+		// verify plans directory was created
+		info, statErr := os.Stat(customPlansDir)
+		require.NoError(t, statErr, "plans directory should be created automatically")
+		assert.True(t, info.IsDir(), "should be a directory")
+	})
 }
 
 func TestAutoPlanModeDetection(t *testing.T) {
@@ -350,6 +418,26 @@ func TestCheckClaudeDep(t *testing.T) {
 		if err != nil {
 			assert.Contains(t, err.Error(), "claude")
 		}
+	})
+}
+
+func TestPlansDirCLIOverride(t *testing.T) {
+	t.Run("cli_override_takes_precedence", func(t *testing.T) {
+		cfg := &config.Config{PlansDir: "docs/plans"}
+		o := opts{PlansDir: "custom/location"}
+		
+		applyCLIOverrides(cfg, o)
+		
+		assert.Equal(t, "custom/location", cfg.PlansDir, "CLI override should take precedence")
+	})
+	
+	t.Run("empty_cli_preserves_config", func(t *testing.T) {
+		cfg := &config.Config{PlansDir: "docs/plans"}
+		o := opts{PlansDir: ""}
+		
+		applyCLIOverrides(cfg, o)
+		
+		assert.Equal(t, "docs/plans", cfg.PlansDir, "empty CLI should preserve config value")
 	})
 }
 

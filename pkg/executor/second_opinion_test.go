@@ -675,3 +675,216 @@ func TestSecondOpinionExecutor_Run_largeOutput(t *testing.T) {
 	}
 	assert.True(t, found, "large stderr content should be captured")
 }
+
+func TestSecondOpinionExecutor_buildCodexArgs(t *testing.T) {
+	tests := []struct {
+		name     string
+		executor *SecondOpinionExecutor
+		prompt   string
+		want     []string
+	}{
+		{
+			name:     "default settings",
+			executor: &SecondOpinionExecutor{},
+			prompt:   "test prompt",
+			want: []string{
+				"exec",
+				"--sandbox", "read-only",
+				"-c", `model="gpt-5.2-codex"`,
+				"-c", "model_reasoning_effort=xhigh",
+				"-c", "stream_idle_timeout_ms=3600000",
+				"test prompt",
+			},
+		},
+		{
+			name: "custom settings",
+			executor: &SecondOpinionExecutor{
+				Model:           "gpt-5.2-codex-preview",
+				ReasoningEffort: "high",
+				TimeoutMs:       1800000,
+				Sandbox:         "full",
+				ProjectDoc:      "/path/to/doc.md",
+			},
+			prompt: "analyze",
+			want: []string{
+				"exec",
+				"--sandbox", "full",
+				"-c", `model="gpt-5.2-codex-preview"`,
+				"-c", "model_reasoning_effort=high",
+				"-c", "stream_idle_timeout_ms=1800000",
+				"-c", `project_doc="/path/to/doc.md"`,
+				"analyze",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.executor.buildCodexArgs(tc.prompt)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
+	tests := []struct {
+		name     string
+		executor *SecondOpinionExecutor
+		prompt   string
+		want     []string
+	}{
+		{
+			name:     "default settings",
+			executor: &SecondOpinionExecutor{},
+			prompt:   "test prompt",
+			want: []string{
+				"--print",
+				"--output-format", "stream-json",
+				"--mode", "ask",
+				"--sandbox", "enabled",
+				"--model", "sonnet-4",
+				"test prompt",
+			},
+		},
+		{
+			name: "custom model",
+			executor: &SecondOpinionExecutor{
+				Model: "sonnet-4-thinking",
+			},
+			prompt: "analyze",
+			want: []string{
+				"--print",
+				"--output-format", "stream-json",
+				"--mode", "ask",
+				"--sandbox", "enabled",
+				"--model", "sonnet-4-thinking",
+				"analyze",
+			},
+		},
+		{
+			name: "sandbox full maps to disabled",
+			executor: &SecondOpinionExecutor{
+				Sandbox: "full",
+			},
+			prompt: "test",
+			want: []string{
+				"--print",
+				"--output-format", "stream-json",
+				"--mode", "ask",
+				"--sandbox", "disabled",
+				"--model", "sonnet-4",
+				"test",
+			},
+		},
+		{
+			name: "sandbox read-only maps to enabled",
+			executor: &SecondOpinionExecutor{
+				Sandbox: "read-only",
+			},
+			prompt: "test",
+			want: []string{
+				"--print",
+				"--output-format", "stream-json",
+				"--mode", "ask",
+				"--sandbox", "enabled",
+				"--model", "sonnet-4",
+				"test",
+			},
+		},
+		{
+			name: "sandbox none maps to enabled",
+			executor: &SecondOpinionExecutor{
+				Sandbox: "none",
+			},
+			prompt: "test",
+			want: []string{
+				"--print",
+				"--output-format", "stream-json",
+				"--mode", "ask",
+				"--sandbox", "enabled",
+				"--model", "sonnet-4",
+				"test",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.executor.buildCursorAgentArgs(tc.prompt)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestSecondOpinionExecutor_Run_DetectsCommand(t *testing.T) {
+	tests := []struct {
+		name        string
+		command     string
+		wantCodex   bool
+		wantCursor  bool
+	}{
+		{
+			name:       "codex command",
+			command:    "codex",
+			wantCodex:  true,
+			wantCursor: false,
+		},
+		{
+			name:       "cursor-agent command",
+			command:    "cursor-agent",
+			wantCodex:  false,
+			wantCursor: true,
+		},
+		{
+			name:       "full path to cursor-agent",
+			command:    "/usr/local/bin/cursor-agent",
+			wantCodex:  false,
+			wantCursor: true,
+		},
+		{
+			name:       "default command",
+			command:    "second-opinion",
+			wantCodex:  true,
+			wantCursor: false,
+		},
+		{
+			name:       "empty command defaults to codex",
+			command:    "",
+			wantCodex:  true,
+			wantCursor: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var capturedArgs []string
+			mock := &mockSecondOpinionRunner{
+				runFunc: func(_ context.Context, _ string, args ...string) (SecondOpinionStreams, func() error, error) {
+					capturedArgs = args
+					return mockStreams("", "result"), mockWait(), nil
+				},
+			}
+
+			e := &SecondOpinionExecutor{
+				Command: tc.command,
+				runner:  mock,
+			}
+
+			result := e.Run(context.Background(), "test")
+			require.NoError(t, result.Error)
+
+			// check which format was used
+			hasExec := slices.Contains(capturedArgs, "exec")
+			hasPrint := slices.Contains(capturedArgs, "--print")
+
+			if tc.wantCodex {
+				assert.True(t, hasExec, "codex format should have 'exec' subcommand")
+				assert.False(t, hasPrint, "codex format should not have '--print' flag")
+			}
+			if tc.wantCursor {
+				assert.False(t, hasExec, "cursor-agent format should not have 'exec' subcommand")
+				assert.True(t, hasPrint, "cursor-agent format should have '--print' flag")
+			}
+		})
+	}
+}
