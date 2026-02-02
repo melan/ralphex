@@ -148,5 +148,5 @@ func (r *Runner) buildPlanPrompt() string {
 	prompt = strings.ReplaceAll(prompt, "{{PLAN_DESCRIPTION}}", r.cfg.PlanDescription)
 	prompt = strings.ReplaceAll(prompt, "{{PROGRESS_FILE}}", r.getProgressFileRef())
 	prompt = strings.ReplaceAll(prompt, "{{PLANS_DIR}}", r.cfg.AppConfig.PlansDir)
-	return r.replaceBaseVariables(prompt)
+	return r.replacePromptVariables(prompt)
 }
