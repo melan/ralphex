@@ -43,13 +43,16 @@ ralphex --reset
 
 ## Requirements
 
-- `claude` - Claude Code CLI (required)
+- `claude` - Claude Code CLI (required for plan/implementation/review; default)
+- `cursor-agent` - Cursor Agent CLI (optional alternative to claude; set `claude_command = cursor-agent` in config)
 - `fzf` - for plan selection (optional)
 - `second-opinion` - for external review (optional)
 
 ## Customization
 
 Configuration directory: `~/.config/ralphex/`
+
+**Primary executor:** Use Cursor Agent instead of Claude Code by setting `claude_command = cursor-agent` and `claude_args = --print --output-format stream-json --sandbox disabled` in config.
 
 **Prompt files** (`~/.config/ralphex/prompts/`): `task.txt`, `review_first.txt`, `review_second.txt`, `codex.txt`, `make_plan.txt`
 

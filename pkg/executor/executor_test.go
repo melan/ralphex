@@ -668,3 +668,172 @@ func TestClaudeExecutor_Run_ErrorPattern_WithSignal(t *testing.T) {
 	assert.Contains(t, result.Output, "You've hit your limit")
 	assert.Equal(t, "<<<RALPHEX:ALL_TASKS_DONE>>>", result.Signal)
 }
+
+func TestParseCursorAgentStream(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		wantOutput string
+		wantSignal string
+	}{
+		{
+			name:       "assistant event",
+			input:      `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Hello world"}]}}`,
+			wantOutput: "Hello world",
+			wantSignal: "",
+		},
+		{
+			name: "multiple assistant events",
+			input: `{"type":"assistant","message":{"content":[{"type":"text","text":"Hello "}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"world"}]}}`,
+			wantOutput: "Hello world",
+			wantSignal: "",
+		},
+		{
+			name: "skips tool_call",
+			input: `{"type":"tool_call","subtype":"started"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"response"}]}}`,
+			wantOutput: "response",
+			wantSignal: "",
+		},
+		{
+			name: "skips user event",
+			input: `{"type":"user","message":{"content":[{"type":"text","text":"prompt"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"answer"}]}}`,
+			wantOutput: "answer",
+			wantSignal: "",
+		},
+		{
+			name:       "skips non-JSON lines",
+			input:      "progress line 1\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\nprogress line 2",
+			wantOutput: "ok",
+			wantSignal: "",
+		},
+		{
+			name:       "detects signal",
+			input:      `{"type":"assistant","message":{"content":[{"type":"text","text":"Done <<<RALPHEX:REVIEW_DONE>>>"}]}}`,
+			wantOutput: "Done <<<RALPHEX:REVIEW_DONE>>>",
+			wantSignal: "<<<RALPHEX:REVIEW_DONE>>>",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			result := parseCursorAgentStream(strings.NewReader(tc.input), nil)
+			assert.NoError(t, result.Error)
+			assert.Equal(t, tc.wantOutput, result.Output)
+			assert.Equal(t, tc.wantSignal, result.Signal)
+		})
+	}
+}
+
+func TestParseCursorAgentStream_WithOutputHandler(t *testing.T) {
+	input := `{"type":"assistant","message":{"content":[{"type":"text","text":"a"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"b"}]}}`
+
+	var chunks []string
+	result := parseCursorAgentStream(strings.NewReader(input), func(text string) {
+		chunks = append(chunks, text)
+	})
+
+	require.NoError(t, result.Error)
+	assert.Equal(t, "ab", result.Output)
+	assert.Equal(t, []string{"a", "b"}, chunks)
+}
+
+func TestIsCursorAgent(t *testing.T) {
+	tests := []struct {
+		cmd  string
+		want bool
+	}{
+		{"cursor-agent", true},
+		{"Cursor-Agent", true},
+		{"CURSOR-AGENT", true},
+		{"/usr/bin/cursor-agent", true},
+		{"claude", false},
+		{"", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.cmd, func(t *testing.T) {
+			assert.Equal(t, tc.want, isCursorAgent(tc.cmd))
+		})
+	}
+}
+
+func TestBuildPrimaryCursorAgentArgs(t *testing.T) {
+	tests := []struct {
+		name     string
+		prompt   string
+		userArgs string
+		want     []string
+	}{
+		{
+			name:     "prompt only",
+			prompt:   "do something",
+			userArgs: "",
+			want:     []string{"--print", "--output-format", "stream-json", "--sandbox", "disabled", "do something"},
+		},
+		{
+			name:     "with user args",
+			prompt:   "analyze",
+			userArgs: "--model sonnet-4",
+			want:     []string{"--print", "--output-format", "stream-json", "--sandbox", "disabled", "--model", "sonnet-4", "analyze"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := buildPrimaryCursorAgentArgs(tc.prompt, tc.userArgs)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestClaudeExecutor_Run_CursorAgent(t *testing.T) {
+	jsonStream := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Task done <<<RALPHEX:ALL_TASKS_DONE>>>"}]}}`
+
+	var capturedArgs []string
+	mock := &mocks.CommandRunnerMock{
+		RunFunc: func(_ context.Context, name string, args ...string) (io.Reader, func() error, error) {
+			assert.Contains(t, strings.ToLower(name), "cursor-agent")
+			capturedArgs = args
+			return strings.NewReader(jsonStream), func() error { return nil }, nil
+		},
+	}
+	e := &ClaudeExecutor{
+		cmdRunner: mock,
+		Command:   "cursor-agent",
+	}
+
+	result := e.Run(context.Background(), "test prompt")
+
+	require.NoError(t, result.Error)
+	assert.Equal(t, "Task done <<<RALPHEX:ALL_TASKS_DONE>>>", result.Output)
+	assert.Equal(t, "<<<RALPHEX:ALL_TASKS_DONE>>>", result.Signal)
+	// prompt as positional, not -p
+	assert.Contains(t, capturedArgs, "test prompt")
+	assert.Contains(t, capturedArgs, "--print")
+	assert.Contains(t, capturedArgs, "stream-json")
+	assert.Contains(t, capturedArgs, "disabled")
+}
+
+func TestClaudeExecutor_Run_CursorAgent_ErrorPattern_HelpCmd(t *testing.T) {
+	jsonStream := `{"type":"assistant","message":{"content":[{"type":"text","text":"Rate limit exceeded"}]}}`
+
+	mock := &mocks.CommandRunnerMock{
+		RunFunc: func(_ context.Context, _ string, _ ...string) (io.Reader, func() error, error) {
+			return strings.NewReader(jsonStream), func() error { return nil }, nil
+		},
+	}
+	e := &ClaudeExecutor{
+		cmdRunner:     mock,
+		Command:       "cursor-agent",
+		ErrorPatterns: []string{"rate limit"},
+	}
+
+	result := e.Run(context.Background(), "test prompt")
+
+	require.Error(t, result.Error)
+	var patternErr *PatternMatchError
+	require.ErrorAs(t, result.Error, &patternErr)
+	assert.Equal(t, "cursor-agent --help", patternErr.HelpCmd)
+}

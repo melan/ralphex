@@ -61,16 +61,17 @@ func (r *execSecondOpinionRunner) Run(ctx context.Context, name string, args ...
 
 // SecondOpinionExecutor runs second opinion CLI commands and filters output.
 type SecondOpinionExecutor struct {
-	Command         string              // command to execute, defaults to "second-opinion"
-	Model           string              // model to use, defaults to gpt-5.2-codex
-	ReasoningEffort string              // reasoning effort level, defaults to "xhigh"
-	TimeoutMs       int                 // stream idle timeout in ms, defaults to 3600000
-	Sandbox         string              // sandbox mode, defaults to "read-only"
-	ProjectDoc      string              // path to project documentation file
-	OutputHandler   func(text string)   // called for each filtered output line in real-time
-	Debug           bool                // enable debug output
-	ErrorPatterns   []string            // patterns to detect in output (e.g., rate limit messages)
-	runner          SecondOpinionRunner // for testing, nil uses default
+	Command              string              // command to execute, defaults to "second-opinion"
+	Model                string              // model to use, defaults to gpt-5.2-codex
+	ReasoningEffort      string              // reasoning effort level, defaults to "xhigh"
+	TimeoutMs            int                 // stream idle timeout in ms, defaults to 3600000
+	Sandbox              string              // sandbox mode, defaults to "read-only"
+	ProjectDoc           string              // path to project documentation file
+	OutputHandler        func(text string)   // called for each filtered output line in real-time
+	Debug                bool                // enable debug output
+	ErrorPatterns        []string            // patterns to detect in output (e.g., rate limit messages)
+	runner               SecondOpinionRunner // for testing, nil uses default (codex path)
+	cursorAgentCmdRunner CommandRunner       // for testing cursor-agent stream-json path, nil uses execMergedRunner
 }
 
 // secondOpinionFilterState tracks header separator count for filtering.
@@ -80,8 +81,8 @@ type secondOpinionFilterState struct {
 }
 
 // Run executes second opinion CLI with the given prompt and returns filtered output.
-// stderr is streamed line-by-line to OutputHandler for progress indication.
-// stdout is captured entirely as the final response (returned in Result.Output).
+// cursor-agent: uses stream-json, process-level merge, parseCursorAgentStream.
+// codex: stderr for progress, stdout for final response.
 func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 	cmd := e.Command
 	if cmd == "" {
@@ -89,12 +90,14 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 	}
 
 	var args []string
-
-	// detect cursor-agent vs codex interface
-	if strings.Contains(cmd, "cursor-agent") {
+	if strings.Contains(strings.ToLower(cmd), "cursor-agent") {
 		args = e.buildCursorAgentArgs(prompt)
 	} else {
 		args = e.buildCodexArgs(prompt)
+	}
+
+	if strings.Contains(strings.ToLower(cmd), "cursor-agent") {
+		return e.runCursorAgentStreamJSON(ctx, cmd, args)
 	}
 
 	runner := e.runner
@@ -107,22 +110,15 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 		return Result{Error: fmt.Errorf("start second opinion: %w", err)}
 	}
 
-	// process stderr for progress display (header block + bold summaries)
 	stderrDone := make(chan error, 1)
 	go func() {
 		stderrDone <- e.processStderr(ctx, streams.Stderr)
 	}()
 
-	// read stdout entirely as final response
 	stdoutContent, stdoutErr := e.readStdout(streams.Stdout)
-
-	// wait for stderr processing to complete
 	stderrErr := <-stderrDone
-
-	// wait for command completion
 	waitErr := wait()
 
-	// determine final error (prefer stderr/stdout errors over wait error)
 	var finalErr error
 	switch {
 	case stderrErr != nil && !errors.Is(stderrErr, context.Canceled):
@@ -137,10 +133,8 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 		}
 	}
 
-	// detect signal in stdout (the actual response)
 	signal := detectSignal(stdoutContent)
 
-	// check for error patterns in output
 	if pattern := checkErrorPatterns(stdoutContent, e.ErrorPatterns); pattern != "" {
 		return Result{
 			Output: stdoutContent,
@@ -149,8 +143,41 @@ func (e *SecondOpinionExecutor) Run(ctx context.Context, prompt string) Result {
 		}
 	}
 
-	// return stdout content as the result (the actual answer from second opinion)
 	return Result{Output: stdoutContent, Signal: signal, Error: finalErr}
+}
+
+// runCursorAgentStreamJSON runs cursor-agent with stream-json (process-level merge).
+func (e *SecondOpinionExecutor) runCursorAgentStreamJSON(ctx context.Context, cmd string, args []string) Result {
+	runner := e.cursorAgentCmdRunner
+	if runner == nil {
+		runner = &execMergedRunner{}
+	}
+
+	stdout, wait, err := runner.Run(ctx, cmd, args...)
+	if err != nil {
+		return Result{Error: fmt.Errorf("start cursor-agent: %w", err)}
+	}
+
+	result := parseCursorAgentStream(stdout, e.OutputHandler)
+
+	if waitErr := wait(); waitErr != nil {
+		if ctx.Err() != nil {
+			return Result{Output: result.Output, Signal: result.Signal, Error: ctx.Err()}
+		}
+		if result.Output == "" {
+			return Result{Error: fmt.Errorf("cursor-agent exited with error: %w", waitErr)}
+		}
+	}
+
+	if pattern := checkErrorPatterns(result.Output, e.ErrorPatterns); pattern != "" {
+		return Result{
+			Output: result.Output,
+			Signal: result.Signal,
+			Error:  &PatternMatchError{Pattern: pattern, HelpCmd: "cursor-agent --help"},
+		}
+	}
+
+	return result
 }
 
 // buildCodexArgs builds arguments for codex command interface.
@@ -213,7 +240,7 @@ func (e *SecondOpinionExecutor) buildCursorAgentArgs(prompt string) []string {
 
 	args := []string{
 		"--print",
-		"--output-format", "text",
+		"--output-format", "stream-json",
 		"--mode", "plan",
 		"--sandbox", sandboxMode,
 		"--model", model,

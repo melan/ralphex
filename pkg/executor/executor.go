@@ -76,6 +76,28 @@ func (r *execClaudeRunner) Run(ctx context.Context, name string, args ...string)
 	return stdout, cleanup.Wait, nil
 }
 
+// execMergedRunner runs commands with stderr merged into stdout (single pipe).
+// used by cursor-agent stream-json path. does not filter environment.
+type execMergedRunner struct{}
+
+func (r *execMergedRunner) Run(ctx context.Context, name string, args ...string) (io.Reader, func() error, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, fmt.Errorf("context already canceled: %w", err)
+	}
+	cmd := exec.Command(name, args...) //nolint:noctx // intentional: we handle context cancellation via process group kill
+	setupProcessGroup(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, fmt.Errorf("create stdout pipe: %w", err)
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		return nil, nil, fmt.Errorf("start command: %w", err)
+	}
+	cleanup := newProcessGroupCleanup(cmd, ctx.Done())
+	return stdout, cleanup.Wait, nil
+}
+
 // splitArgs splits a space-separated argument string into a slice.
 // handles quoted strings (both single and double quotes).
 func splitArgs(s string) []string {
@@ -174,6 +196,28 @@ type ClaudeExecutor struct {
 	cmdRunner     CommandRunner     // for testing, nil uses default
 }
 
+// isCursorAgent returns true if the command is cursor-agent (case-insensitive).
+func isCursorAgent(cmd string) bool {
+	return strings.Contains(strings.ToLower(cmd), "cursor-agent")
+}
+
+// buildPrimaryCursorAgentArgs builds args for cursor-agent as primary executor.
+// uses --print --output-format stream-json --sandbox disabled, omits --mode.
+// prompt is positional. merges user args (e.g. --model sonnet-4).
+func buildPrimaryCursorAgentArgs(prompt string, userArgs string) []string {
+	args := []string{
+		"--print",
+		"--output-format", "stream-json",
+		"--sandbox", "disabled",
+		"--stream-partial-output",
+	}
+	if userArgs != "" {
+		args = append(args, splitArgs(userArgs)...)
+	}
+	args = append(args, prompt)
+	return args
+}
+
 // Run executes claude CLI with the given prompt and parses streaming JSON output.
 func (e *ClaudeExecutor) Run(ctx context.Context, prompt string) Result {
 	cmd := e.Command
@@ -181,18 +225,21 @@ func (e *ClaudeExecutor) Run(ctx context.Context, prompt string) Result {
 		cmd = "claude"
 	}
 
-	// build args from configured string or use defaults
 	var args []string
-	if e.Args != "" {
-		args = splitArgs(e.Args)
+	if isCursorAgent(cmd) {
+		args = buildPrimaryCursorAgentArgs(prompt, e.Args)
 	} else {
-		args = []string{
-			"--dangerously-skip-permissions",
-			"--output-format", "stream-json",
-			"--verbose",
+		if e.Args != "" {
+			args = splitArgs(e.Args)
+		} else {
+			args = []string{
+				"--dangerously-skip-permissions",
+				"--output-format", "stream-json",
+				"--verbose",
+			}
 		}
+		args = append(args, "-p", prompt)
 	}
-	args = append(args, "-p", prompt)
 
 	runner := e.cmdRunner
 	if runner == nil {
@@ -204,7 +251,12 @@ func (e *ClaudeExecutor) Run(ctx context.Context, prompt string) Result {
 		return Result{Error: err}
 	}
 
-	result := e.parseStream(stdout)
+	var result Result
+	if isCursorAgent(cmd) {
+		result = parseCursorAgentStream(stdout, e.OutputHandler)
+	} else {
+		result = e.parseStream(stdout)
+	}
 
 	if err := wait(); err != nil {
 		// check if it was context cancellation
@@ -213,16 +265,20 @@ func (e *ClaudeExecutor) Run(ctx context.Context, prompt string) Result {
 		}
 		// non-zero exit might still have useful output
 		if result.Output == "" {
-			return Result{Error: fmt.Errorf("claude exited with error: %w", err)}
+			return Result{Error: fmt.Errorf("%s exited with error: %w", cmd, err)}
 		}
 	}
 
 	// check for error patterns in output
 	if pattern := checkErrorPatterns(result.Output, e.ErrorPatterns); pattern != "" {
+		helpCmd := "claude /usage"
+		if isCursorAgent(cmd) {
+			helpCmd = "cursor-agent --help"
+		}
 		return Result{
 			Output: result.Output,
 			Signal: result.Signal,
-			Error:  &PatternMatchError{Pattern: pattern, HelpCmd: "claude /usage"},
+			Error:  &PatternMatchError{Pattern: pattern, HelpCmd: helpCmd},
 		}
 	}
 
@@ -320,6 +376,76 @@ func (e *ClaudeExecutor) extractText(event *streamEvent) string {
 		if err := json.Unmarshal(event.Result, &resultObj); err == nil {
 			return resultObj.Output
 		}
+	}
+	return ""
+}
+
+// cursorAgentStreamEvent represents a JSON event from cursor-agent stream-json output.
+// event types: user, assistant, tool_call, result.
+type cursorAgentStreamEvent struct {
+	Type    string `json:"type"`
+	Message struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	} `json:"message"`
+}
+
+// parseCursorAgentStream reads and parses NDJSON from cursor-agent stream-json output.
+// uses process-level merge (stderr into stdout). skips non-JSON lines.
+// extracts text from assistant events, skips tool_call and user.
+func parseCursorAgentStream(r io.Reader, outputHandler func(string)) Result {
+	var output strings.Builder
+	var signal string
+
+	scanner := bufio.NewScanner(r)
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, maxScannerBuffer)
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" {
+			continue
+		}
+
+		var event cursorAgentStreamEvent
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			// skip non-JSON lines (stderr progress may interleave)
+			continue
+		}
+
+		text := extractCursorAgentText(&event)
+		if text != "" {
+			output.WriteString(text)
+			if outputHandler != nil {
+				outputHandler(text)
+			}
+			if sig := detectSignal(text); sig != "" {
+				signal = sig
+			}
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return Result{Output: output.String(), Signal: signal, Error: fmt.Errorf("stream read: %w", err)}
+	}
+
+	return Result{Output: output.String(), Signal: signal}
+}
+
+// extractCursorAgentText extracts text from cursor-agent stream events.
+// assistant: message.content[].text; tool_call, user: skip.
+func extractCursorAgentText(event *cursorAgentStreamEvent) string {
+	switch event.Type {
+	case "assistant":
+		var texts []string
+		for _, c := range event.Message.Content {
+			if c.Type == "text" && c.Text != "" {
+				texts = append(texts, c.Text)
+			}
+		}
+		return strings.Join(texts, "")
 	}
 	return ""
 }

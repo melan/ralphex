@@ -109,6 +109,17 @@ GOOS=windows GOARCH=amd64 go build ./...
 ## Configuration
 
 - Global config location: `~/.config/ralphex/`
+
+### Primary Executor (claude vs cursor-agent)
+
+Plan, implementation, and 1st review phases use the primary executor. Default: Claude Code (`claude`). To use Cursor Agent instead, set in `~/.config/ralphex/config`:
+
+```
+claude_command = cursor-agent
+claude_args = --print --output-format stream-json --sandbox disabled
+```
+
+Both use stream-json with parsing; only extracted message content is displayed. Second opinion also supports cursor-agent (via `second_opinion_command`).
 - Local config location: `.ralphex/` (per-project, optional)
 - Config file format: INI (using gopkg.in/ini.v1)
 - Embedded defaults in `pkg/config/defaults/`

@@ -12,14 +12,16 @@
 # claude executor
 # ------------------------------------------------------------------------------
 
-# claude_command: the command to run claude code
+# claude_command: the command to run claude code (plan, implementation, 1st review)
 # default: "claude"
+# to use Cursor Agent instead: claude_command = cursor-agent
 claude_command = claude
 
 # claude_args: arguments passed to claude command
 # --dangerously-skip-permissions: bypass permission prompts for autonomous execution
 # --output-format stream-json: output JSON events for progress tracking
 # --verbose: enable detailed logging
+# for cursor-agent use: claude_args = --print --output-format stream-json --sandbox disabled
 claude_args = --dangerously-skip-permissions --output-format stream-json --verbose
 
 # ------------------------------------------------------------------------------

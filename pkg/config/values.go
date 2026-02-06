@@ -21,9 +21,9 @@ type Values struct {
 	SecondOpinionEnabledSet      bool // tracks if second_opinion_enabled was explicitly set
 	SecondOpinionCommand         string
 	SecondOpinionModel           string
-	SecondOpinionReasoningEffort  string
+	SecondOpinionReasoningEffort string
 	SecondOpinionTimeoutMs       int
-	SecondOpinionTimeoutMsSet    bool   // tracks if second_opinion_timeout_ms was explicitly set
+	SecondOpinionTimeoutMsSet    bool // tracks if second_opinion_timeout_ms was explicitly set
 	SecondOpinionSandbox         string
 	SecondOpinionErrorPatterns   []string // patterns to detect in second opinion output (e.g., rate limit messages)
 	IterationDelayMs             int

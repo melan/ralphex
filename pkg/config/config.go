@@ -51,7 +51,7 @@ type Config struct {
 	WatchDirs []string `json:"watch_dirs"` // directories to watch for progress files
 
 	// error patterns to detect in executor output (e.g., rate limit messages)
-	ClaudeErrorPatterns       []string `json:"claude_error_patterns"`
+	ClaudeErrorPatterns        []string `json:"claude_error_patterns"`
 	SecondOpinionErrorPatterns []string `json:"second_opinion_error_patterns"`
 
 	// output colors (RGB values as comma-separated strings)
@@ -212,7 +212,7 @@ func loadConfigFromDirs(globalDir, localDir string) (*Config, error) {
 		SecondOpinionTimeoutMs:       values.SecondOpinionTimeoutMs,
 		SecondOpinionTimeoutMsSet:    values.SecondOpinionTimeoutMsSet,
 		SecondOpinionSandbox:         values.SecondOpinionSandbox,
-		SecondOpinionErrorPatterns:  values.SecondOpinionErrorPatterns,
+		SecondOpinionErrorPatterns:   values.SecondOpinionErrorPatterns,
 		IterationDelayMs:             values.IterationDelayMs,
 		IterationDelayMsSet:          values.IterationDelayMsSet,
 		TaskRetryCount:               values.TaskRetryCount,

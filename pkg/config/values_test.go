@@ -479,46 +479,46 @@ func TestValuesLoader_parseValuesFromBytes_ErrorPatterns(t *testing.T) {
 	vl := &valuesLoader{embedFS: defaultsFS}
 
 	tests := []struct {
-		name           string
-		input          string
-		expectedClaude []string
-		expectedSecondOpinion  []string
+		name                  string
+		input                 string
+		expectedClaude        []string
+		expectedSecondOpinion []string
 	}{
 		{
-			name:           "single pattern",
-			input:          "claude_error_patterns = rate limit",
-			expectedClaude: []string{"rate limit"},
-			expectedSecondOpinion:  nil,
+			name:                  "single pattern",
+			input:                 "claude_error_patterns = rate limit",
+			expectedClaude:        []string{"rate limit"},
+			expectedSecondOpinion: nil,
 		},
 		{
-			name:           "multiple patterns comma-separated",
-			input:          "second_opinion_error_patterns = rate limit,quota exceeded,too many requests",
-			expectedClaude: nil,
-			expectedSecondOpinion:  []string{"rate limit", "quota exceeded", "too many requests"},
+			name:                  "multiple patterns comma-separated",
+			input:                 "second_opinion_error_patterns = rate limit,quota exceeded,too many requests",
+			expectedClaude:        nil,
+			expectedSecondOpinion: []string{"rate limit", "quota exceeded", "too many requests"},
 		},
 		{
-			name:           "whitespace trimming around commas",
-			input:          "claude_error_patterns =  pattern1 ,  pattern2  , pattern3 ",
-			expectedClaude: []string{"pattern1", "pattern2", "pattern3"},
-			expectedSecondOpinion:  nil,
+			name:                  "whitespace trimming around commas",
+			input:                 "claude_error_patterns =  pattern1 ,  pattern2  , pattern3 ",
+			expectedClaude:        []string{"pattern1", "pattern2", "pattern3"},
+			expectedSecondOpinion: nil,
 		},
 		{
-			name:           "empty patterns filtered out",
-			input:          "claude_error_patterns = pattern1,,pattern2,  ,pattern3",
-			expectedClaude: []string{"pattern1", "pattern2", "pattern3"},
-			expectedSecondOpinion:  nil,
+			name:                  "empty patterns filtered out",
+			input:                 "claude_error_patterns = pattern1,,pattern2,  ,pattern3",
+			expectedClaude:        []string{"pattern1", "pattern2", "pattern3"},
+			expectedSecondOpinion: nil,
 		},
 		{
-			name:           "both claude and second opinion patterns",
-			input:          "claude_error_patterns = hit limit\nsecond_opinion_error_patterns = rate exceeded",
-			expectedClaude: []string{"hit limit"},
-			expectedSecondOpinion:  []string{"rate exceeded"},
+			name:                  "both claude and second opinion patterns",
+			input:                 "claude_error_patterns = hit limit\nsecond_opinion_error_patterns = rate exceeded",
+			expectedClaude:        []string{"hit limit"},
+			expectedSecondOpinion: []string{"rate exceeded"},
 		},
 		{
-			name:           "empty value",
-			input:          "claude_error_patterns = ",
-			expectedClaude: nil,
-			expectedSecondOpinion:  nil,
+			name:                  "empty value",
+			input:                 "claude_error_patterns = ",
+			expectedClaude:        nil,
+			expectedSecondOpinion: nil,
 		},
 	}
 
@@ -535,12 +535,12 @@ func TestValuesLoader_parseValuesFromBytes_ErrorPatterns(t *testing.T) {
 func TestValues_mergeFrom_ErrorPatterns(t *testing.T) {
 	t.Run("merge error patterns when src has values", func(t *testing.T) {
 		dst := Values{
-			ClaudeErrorPatterns: []string{"dst pattern"},
-			SecondOpinionErrorPatterns:  []string{"dst codex"},
+			ClaudeErrorPatterns:        []string{"dst pattern"},
+			SecondOpinionErrorPatterns: []string{"dst codex"},
 		}
 		src := Values{
-			ClaudeErrorPatterns: []string{"src pattern 1", "src pattern 2"},
-			SecondOpinionErrorPatterns:  []string{"src codex"},
+			ClaudeErrorPatterns:        []string{"src pattern 1", "src pattern 2"},
+			SecondOpinionErrorPatterns: []string{"src codex"},
 		}
 		dst.mergeFrom(&src)
 
@@ -550,12 +550,12 @@ func TestValues_mergeFrom_ErrorPatterns(t *testing.T) {
 
 	t.Run("preserve dst when src is empty", func(t *testing.T) {
 		dst := Values{
-			ClaudeErrorPatterns: []string{"dst pattern"},
-			SecondOpinionErrorPatterns:  []string{"dst codex"},
+			ClaudeErrorPatterns:        []string{"dst pattern"},
+			SecondOpinionErrorPatterns: []string{"dst codex"},
 		}
 		src := Values{
-			ClaudeErrorPatterns: nil,
-			SecondOpinionErrorPatterns:  nil,
+			ClaudeErrorPatterns:        nil,
+			SecondOpinionErrorPatterns: nil,
 		}
 		dst.mergeFrom(&src)
 
@@ -606,9 +606,9 @@ func TestValuesLoader_Load_AllCommentedConfigFallsBackToEmbedded(t *testing.T) {
 	// should fall back to embedded defaults since file has no actual content
 	assert.Equal(t, "claude", values.ClaudeCommand)
 	assert.Equal(t, "--dangerously-skip-permissions --output-format stream-json --verbose", values.ClaudeArgs)
-assert.True(t, values.SecondOpinionEnabled)
-		assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
-		assert.Equal(t, "gpt-5.2-codex-high", values.SecondOpinionModel)
+	assert.True(t, values.SecondOpinionEnabled)
+	assert.Equal(t, "cursor-agent", values.SecondOpinionCommand)
+	assert.Equal(t, "gpt-5.2-codex-high", values.SecondOpinionModel)
 	assert.Equal(t, "docs/plans", values.PlansDir)
 }
 

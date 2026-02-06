@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/ralphex/pkg/executor/mocks"
 )
 
 // mockSecondOpinionRunner implements SecondOpinionRunner for testing.
@@ -56,6 +58,29 @@ func TestSecondOpinionExecutor_Run_Success(t *testing.T) {
 
 	require.NoError(t, result.Error)
 	assert.Contains(t, result.Output, "Analysis complete")
+	assert.Equal(t, "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>", result.Signal)
+}
+
+func TestSecondOpinionExecutor_Run_CursorAgent_StreamJSON(t *testing.T) {
+	// cursor-agent uses stream-json, process-level merge, parseCursorAgentStream
+	jsonStream := `{"type":"assistant","message":{"content":[{"type":"text","text":"Review complete. <<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>"}]}}`
+
+	cmdMock := &mocks.CommandRunnerMock{
+		RunFunc: func(_ context.Context, name string, args ...string) (io.Reader, func() error, error) {
+			assert.Contains(t, strings.ToLower(name), "cursor-agent")
+			assert.Contains(t, args, "stream-json")
+			return strings.NewReader(jsonStream), func() error { return nil }, nil
+		},
+	}
+	e := &SecondOpinionExecutor{
+		Command:              "cursor-agent",
+		cursorAgentCmdRunner: cmdMock,
+	}
+
+	result := e.Run(context.Background(), "analyze code")
+
+	require.NoError(t, result.Error)
+	assert.Contains(t, result.Output, "Review complete")
 	assert.Equal(t, "<<<RALPHEX:SECOND_OPINION_REVIEW_DONE>>>", result.Signal)
 }
 
@@ -739,7 +764,7 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt:   "test prompt",
 			want: []string{
 				"--print",
-				"--output-format", "text",
+				"--output-format", "stream-json",
 				"--mode", "plan",
 				"--sandbox", "enabled",
 				"--model", "gpt-5.2-codex",
@@ -754,7 +779,7 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "analyze",
 			want: []string{
 				"--print",
-				"--output-format", "text",
+				"--output-format", "stream-json",
 				"--mode", "plan",
 				"--sandbox", "enabled",
 				"--model", "sonnet-4-thinking",
@@ -769,7 +794,7 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "test",
 			want: []string{
 				"--print",
-				"--output-format", "text",
+				"--output-format", "stream-json",
 				"--mode", "plan",
 				"--sandbox", "disabled",
 				"--model", "gpt-5.2-codex",
@@ -784,7 +809,7 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "test",
 			want: []string{
 				"--print",
-				"--output-format", "text",
+				"--output-format", "stream-json",
 				"--mode", "plan",
 				"--sandbox", "enabled",
 				"--model", "gpt-5.2-codex",
@@ -799,7 +824,7 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 			prompt: "test",
 			want: []string{
 				"--print",
-				"--output-format", "text",
+				"--output-format", "stream-json",
 				"--mode", "plan",
 				"--sandbox", "enabled",
 				"--model", "gpt-5.2-codex",
@@ -818,10 +843,10 @@ func TestSecondOpinionExecutor_buildCursorAgentArgs(t *testing.T) {
 
 func TestSecondOpinionExecutor_Run_DetectsCommand(t *testing.T) {
 	tests := []struct {
-		name        string
-		command     string
-		wantCodex   bool
-		wantCursor  bool
+		name       string
+		command    string
+		wantCodex  bool
+		wantCursor bool
 	}{
 		{
 			name:       "codex command",
@@ -865,9 +890,19 @@ func TestSecondOpinionExecutor_Run_DetectsCommand(t *testing.T) {
 				},
 			}
 
+			// cursor-agent uses CommandRunner (stream-json path), not SecondOpinionRunner
+			cmdMock := &mocks.CommandRunnerMock{
+				RunFunc: func(_ context.Context, _ string, args ...string) (io.Reader, func() error, error) {
+					capturedArgs = args
+					jsonStream := `{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}`
+					return strings.NewReader(jsonStream), func() error { return nil }, nil
+				},
+			}
+
 			e := &SecondOpinionExecutor{
-				Command: tc.command,
-				runner:  mock,
+				Command:              tc.command,
+				runner:               mock,
+				cursorAgentCmdRunner: cmdMock,
 			}
 
 			result := e.Run(context.Background(), "test")
@@ -884,6 +919,7 @@ func TestSecondOpinionExecutor_Run_DetectsCommand(t *testing.T) {
 			if tc.wantCursor {
 				assert.False(t, hasExec, "cursor-agent format should not have 'exec' subcommand")
 				assert.True(t, hasPrint, "cursor-agent format should have '--print' flag")
+				assert.Contains(t, capturedArgs, "stream-json", "cursor-agent should use stream-json")
 			}
 		})
 	}

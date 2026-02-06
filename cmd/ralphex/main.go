@@ -145,8 +145,8 @@ func run(ctx context.Context, o opts) error {
 		return nil
 	}
 
-	// check dependencies using configured command (or default "claude")
-	if depErr := checkClaudeDep(cfg); depErr != nil {
+	// check primary executor (claude or cursor-agent) is available in PATH
+	if depErr := checkPrimaryExecutorDep(cfg); depErr != nil {
 		return depErr
 	}
 
@@ -337,14 +337,14 @@ func executePlan(ctx context.Context, o opts, req executePlanRequest) error {
 	return nil
 }
 
-// checkClaudeDep checks that the claude command is available in PATH.
-func checkClaudeDep(cfg *config.Config) error {
-	claudeCmd := cfg.ClaudeCommand
-	if claudeCmd == "" {
-		claudeCmd = "claude"
+// checkPrimaryExecutorDep checks that the primary executor (claude or cursor-agent) is available in PATH.
+func checkPrimaryExecutorDep(cfg *config.Config) error {
+	cmd := cfg.ClaudeCommand
+	if cmd == "" {
+		cmd = "claude"
 	}
-	if _, err := exec.LookPath(claudeCmd); err != nil {
-		return fmt.Errorf("%s not found in PATH", claudeCmd)
+	if _, err := exec.LookPath(cmd); err != nil {
+		return fmt.Errorf("%s not found in PATH", cmd)
 	}
 	return nil
 }

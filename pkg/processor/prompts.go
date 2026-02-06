@@ -12,7 +12,7 @@ import (
 var agentRefPattern = regexp.MustCompile(`\{\{agent:([a-zA-Z0-9_-]+)\}\}`)
 
 // agentExpansionTemplate is the wrapper for expanded agent references
-const agentExpansionTemplate = `Use the Task tool to launch a general-purpose agent with this prompt:
+const agentExpansionTemplate = `Use Explorer Agent with this prompt:
 "%s"
 
 Report findings only - no positive observations.`
